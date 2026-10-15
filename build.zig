@@ -139,6 +139,7 @@ pub fn build(b: *std.Build) void {
     // Test files in test/ directory
     const test_files = [_][]const u8{
         "test/component_lifecycle_test.zig",
+        "test/position_revisions_test.zig",
         "test/root_test.zig",
         "test/shader_material_test.zig",
         // #881 — the comptime `.zon` entity writer must never silently
@@ -575,6 +576,7 @@ pub fn build(b: *std.Build) void {
             }),
         });
         const run = b.addRunArtifact(t);
+        if (std.mem.eql(u8, test_file, "test/position_revisions_test.zig")) b.step("test-position-revisions", "Test position revision lifecycle").dependOn(&run.step);
         test_step.dependOn(&run.step);
         if (std.mem.eql(u8, test_file, "test/component_lifecycle_test.zig")) b.step("test-component-lifecycle", "Test component writes and destruction callbacks").dependOn(&run.step);
         for ([_][]const u8{ "test/component_lifecycle_test.zig", "test/script_contract_test.zig", "test/scene_teardown_test.zig", "test/scene_lifecycle_events_test.zig", "test/hook_delivery_contract_test.zig", "test/typed_hook_context_test.zig", "test/payload_lifetime_test.zig" }) |related| {
