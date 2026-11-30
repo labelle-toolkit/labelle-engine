@@ -34,7 +34,7 @@
 
 const std = @import("std");
 fn sleepNs(ns: u64) void {
-    if (builtin.os.tag == .windows) {
+    if (builtin.target.os.tag == .windows) {
         const K = struct { extern "kernel32" fn Sleep(ms: u32) callconv(.winapi) void; };
         K.Sleep(@intCast(@min(ns / std.time.ns_per_ms, std.math.maxInt(u32))));
         return;

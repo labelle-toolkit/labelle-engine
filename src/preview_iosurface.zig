@@ -89,7 +89,7 @@ pub const MAX_RING: u32 = 8;
 
 // macOS-only externs. Linking these on Linux/Windows would fail; the
 // gate is at every call site.
-const macos = builtin.os.tag == .macos;
+const macos = builtin.target.os.tag == .macos;
 
 pub extern "c" fn IOSurfaceCreate(properties: CFDictionaryRef) IOSurfaceRef;
 pub extern "c" fn IOSurfaceGetID(buffer: IOSurfaceRef) IOSurfaceID;

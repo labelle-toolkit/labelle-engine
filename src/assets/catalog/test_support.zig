@@ -26,7 +26,7 @@ pub const DecodedImage = image_loader.DecodedImage;
 pub const ImageBackend = image_loader.ImageBackend;
 
 pub fn sleepNs(ns: u64) void {
-    if (builtin.os.tag == .windows) {
+    if (builtin.target.os.tag == .windows) {
         const K = struct {
             extern "kernel32" fn Sleep(ms: u32) callconv(.winapi) void;
         };

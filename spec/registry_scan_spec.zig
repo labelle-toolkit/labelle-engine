@@ -38,7 +38,7 @@ const Bridge = engine.JsoncSceneBridge(Game, Components);
 fn tmpPath(tmp_dir: *std.testing.TmpDir, sub: []const u8) ![]const u8 {
     var buf: [std.fs.max_path_bytes]u8 = undefined;
     const len = try tmp_dir.dir.realPath(std.testing.io, &buf);
-    return std.fmt.allocPrint(zspec.allocator, "{s}/{s}", .{ buf[0..len], sub });
+    return zspec.allocator.print("{s}/{s}", .{ buf[0..len], sub });
 }
 
 /// First entity carrying a `Marker` with the given id, or null.

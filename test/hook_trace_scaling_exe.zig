@@ -439,7 +439,7 @@ fn expect(ok: bool, what: []const u8) void {
 var failures: usize = 0;
 
 pub fn main() !u8 {
-    var gpa: std.heap.DebugAllocator(.{}) = .init;
+    var gpa: std.heap.SafeAllocator = .init(std.heap.page_allocator, .{});
     defer _ = gpa.deinit();
 
     var recv = Receivers{};

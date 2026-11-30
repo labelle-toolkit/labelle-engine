@@ -49,7 +49,7 @@ const Fixture = struct {
         }
         var buf: [std.fs.max_path_bytes]u8 = undefined;
         const len = try tmp_dir.dir.realPath(std.testing.io, &buf);
-        const prefab_path = try std.fmt.allocPrint(testing.allocator, "{s}/prefabs", .{buf[0..len]});
+        const prefab_path = try testing.allocator.print("{s}/prefabs", .{buf[0..len]});
         return .{ .tmp_dir = tmp_dir, .prefab_path = prefab_path };
     }
 

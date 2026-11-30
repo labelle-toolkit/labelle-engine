@@ -295,7 +295,7 @@ test "Game: setSceneAtomic honors SceneEntry.initial_state (mirrors setScene)" {
 }
 
 test "Game: setScene with no manifest acquires all registered assets in Debug (issue #502)" {
-    // The eager-fallback is comptime-gated to `builtin.mode == .Debug`.
+    // The eager-fallback is comptime-gated to `builtin.mode == .debug`.
     // The test binary IS a Debug build (Zig's default for `zig build test`),
     // so this exercises the production-path-of-record behavior.
     var game = Game.init(testing.allocator);
@@ -718,7 +718,7 @@ test "Game: read-only ops on destroyed entity return null/default" {
 // ── Tombstone tracking (#420) ──────────────────────────────────
 
 test "Game: tombstone records frame number" {
-    if (@import("builtin").mode != .Debug) return;
+    if (@import("builtin").mode != .debug) return;
     var game = Game.init(testing.allocator);
     defer game.deinit();
 
@@ -733,7 +733,7 @@ test "Game: tombstone records frame number" {
 }
 
 test "Game: tombstone ring wraps around" {
-    if (@import("builtin").mode != .Debug) return;
+    if (@import("builtin").mode != .debug) return;
     var game = Game.init(testing.allocator);
     defer game.deinit();
 
@@ -759,7 +759,7 @@ test "Game: tombstone ring wraps around" {
 }
 
 test "Game: cascade destroy records tombstones for parent and children" {
-    if (@import("builtin").mode != .Debug) return;
+    if (@import("builtin").mode != .debug) return;
     var game = Game.init(testing.allocator);
     defer game.deinit();
 

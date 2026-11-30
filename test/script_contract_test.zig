@@ -3004,10 +3004,10 @@ test "batch get/set: whole-query f32 stream round-trip" {
     for (ids, 0..) |id, i| {
         var jbuf: [128]u8 = undefined;
         const fi: f32 = @floatFromInt(i);
-        const pj = try std.fmt.bufPrint(&jbuf, "{{\"x\":{d},\"y\":{d}}}", .{ fi + 1, fi + 2 });
+        const pj = try std.mem.print(&jbuf, "{{\"x\":{d},\"y\":{d}}}", .{ fi + 1, fi + 2 });
         try testing.expectEqual(@as(i32, 0), setComp(id, "Position", pj));
         var jbuf2: [128]u8 = undefined;
-        const vj = try std.fmt.bufPrint(&jbuf2, "{{\"dx\":{d},\"dy\":{d}}}", .{ (fi + 1) * 10, (fi + 1) * -10 });
+        const vj = try std.mem.print(&jbuf2, "{{\"dx\":{d},\"dy\":{d}}}", .{ (fi + 1) * 10, (fi + 1) * -10 });
         try testing.expectEqual(@as(i32, 0), setComp(id, "Velocity", vj));
     }
     const lone = contract.labelle_entity_create();
@@ -3515,7 +3515,7 @@ test "packed: the 64-bit bitcast pair round-trips a bit-63 u64 losslessly" {
     const ent: u32 = @intCast(id);
     const hi: u64 = 0x8000_0000_0000_0001; // bit 63 set
     var jset: [128]u8 = undefined;
-    const set_json = try std.fmt.bufPrint(&jset, "{{\"seed\":{d}}}", .{hi});
+    const set_json = try std.mem.print(&jset, "{{\"seed\":{d}}}", .{hi});
     try testing.expectEqual(@as(i32, 0), setComp(id, "Stats", set_json));
 
     // GET emits the u64 as tag 3…

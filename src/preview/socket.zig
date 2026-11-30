@@ -19,7 +19,7 @@ const builtin = @import("builtin");
 // (recv / send / closesocket / ioctlsocket) — Win32's plain `read` /
 // `write` don't accept SOCKET handles, and the fcntl-based
 // non-blocking path is replaced by ioctlsocket(FIONBIO, …).
-const socket_io = if (builtin.os.tag == .windows) struct {
+const socket_io = if (builtin.target.os.tag == .windows) struct {
     const win = std.os.windows;
     pub const SOCKET = win.HANDLE;
 
@@ -96,7 +96,7 @@ const socket_io = if (builtin.os.tag == .windows) struct {
 /// libc's `write` shape on POSIX and `send` on Windows (mapping
 /// `SOCKET_ERROR` to -1).
 pub fn socketWrite(fd: std.posix.fd_t, buf: [*]const u8, len: usize) isize {
-    if (builtin.os.tag == .windows) {
+    if (builtin.target.os.tag == .windows) {
         // ws2_32 send caps at INT_MAX; downstream callers always
         // loop until len bytes are consumed, so capping per-call is
         // safe.
@@ -110,7 +110,7 @@ pub fn socketWrite(fd: std.posix.fd_t, buf: [*]const u8, len: usize) isize {
 }
 
 pub fn socketRead(fd: std.posix.fd_t, buf: [*]u8, len: usize) isize {
-    if (builtin.os.tag == .windows) {
+    if (builtin.target.os.tag == .windows) {
         const chunk: c_int = @intCast(@min(len, @as(usize, @intCast(std.math.maxInt(c_int)))));
         const n = socket_io.recv(fd, buf, chunk, 0);
         if (n == socket_io.SOCKET_ERROR) return -1;
@@ -121,7 +121,7 @@ pub fn socketRead(fd: std.posix.fd_t, buf: [*]u8, len: usize) isize {
 }
 
 pub fn socketClose(fd: std.posix.fd_t) void {
-    if (builtin.os.tag == .windows) {
+    if (builtin.target.os.tag == .windows) {
         _ = socket_io.closesocket(fd);
     } else {
         _ = socket_io.raw_close(fd);
@@ -135,7 +135,7 @@ pub fn socketClose(fd: std.posix.fd_t) void {
 /// original "state" is just "blocking" and `restoreBlocking` flips
 /// back to 0.
 pub fn setNonBlocking(fd: std.posix.fd_t) ?BlockingState {
-    if (builtin.os.tag == .windows) {
+    if (builtin.target.os.tag == .windows) {
         var nb: socket_io.u_long = 1;
         if (socket_io.ioctlsocket(fd, socket_io.FIONBIO, &nb) != 0) return null;
         return .{ .windows = {} };
@@ -149,7 +149,7 @@ pub fn setNonBlocking(fd: std.posix.fd_t) ?BlockingState {
 }
 
 pub fn restoreBlocking(fd: std.posix.fd_t, state: BlockingState) void {
-    if (builtin.os.tag == .windows) {
+    if (builtin.target.os.tag == .windows) {
         // state is `union(enum) { windows }` here — single variant,
         // no inner data. We don't need to inspect it; the side effect
         // is "ioctlsocket back to blocking".
@@ -163,7 +163,7 @@ pub fn restoreBlocking(fd: std.posix.fd_t, state: BlockingState) void {
     }
 }
 
-pub const BlockingState = if (builtin.os.tag == .windows)
+pub const BlockingState = if (builtin.target.os.tag == .windows)
     union(enum) { windows }
 else
     union(enum) { posix: c_int };
@@ -172,7 +172,7 @@ else
 /// socket would have blocked. POSIX: `errno == EAGAIN`. Windows:
 /// `WSAGetLastError() == WSAEWOULDBLOCK`.
 pub fn wouldBlock() bool {
-    if (builtin.os.tag == .windows) {
+    if (builtin.target.os.tag == .windows) {
         return socket_io.WSAGetLastError() == socket_io.WSAEWOULDBLOCK;
     } else {
         return socket_io.errno() == socket_io.EAGAIN;

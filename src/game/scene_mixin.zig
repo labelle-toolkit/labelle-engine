@@ -710,7 +710,7 @@ pub fn Mixin(comptime Game: type) type {
             // they outlive this call comfortably.
             var eager_buf: ?[][]const u8 = null;
             defer if (eager_buf) |b| self.allocator.free(b);
-            const target_assets: []const []const u8 = if (declared_assets.len == 0 and comptime builtin.mode == .Debug) blk: {
+            const target_assets: []const []const u8 = if (declared_assets.len == 0 and comptime builtin.mode == .debug) blk: {
                 const all = collectAllRegisteredAssetNames(self.allocator, &self.assets) catch break :blk declared_assets;
                 if (all.len == 0) {
                     self.allocator.free(all);
@@ -903,7 +903,7 @@ pub fn Mixin(comptime Game: type) type {
             // setScene, kept in sync. See setScene for the full rationale.
             var eager_buf: ?[][]const u8 = null;
             defer if (eager_buf) |b| self.allocator.free(b);
-            const target_assets: []const []const u8 = if (declared_assets.len == 0 and comptime builtin.mode == .Debug) blk: {
+            const target_assets: []const []const u8 = if (declared_assets.len == 0 and comptime builtin.mode == .debug) blk: {
                 const all = collectAllRegisteredAssetNames(self.allocator, &self.assets) catch break :blk declared_assets;
                 if (all.len == 0) {
                     self.allocator.free(all);

@@ -159,7 +159,7 @@ test "pump: UPLOAD_BUDGET_PER_FRAME caps finalised uploads per call" {
     var name_buffers: [total][16]u8 = undefined;
     var names: [total][]const u8 = undefined;
     for (0..total) |i| {
-        names[i] = std.fmt.bufPrint(&name_buffers[i], "asset_{d}", .{i}) catch unreachable;
+        names[i] = std.mem.print(&name_buffers[i], "asset_{d}", .{i}) catch unreachable;
         try catalog.register(names[i], .image, dummy_file_type, dummy_bytes);
         _ = try catalog.acquire(names[i]);
     }

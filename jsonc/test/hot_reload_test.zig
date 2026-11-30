@@ -142,5 +142,5 @@ pub const HotReloaderSpec = struct {
 fn tmpDirPath(tmp_dir: std.testing.TmpDir, sub: []const u8) ![]const u8 {
     const dir_path = try tmp_dir.dir.realpathAlloc(std.testing.allocator, ".");
     defer std.testing.allocator.free(dir_path);
-    return std.fmt.allocPrint(std.testing.allocator, "{s}/{s}", .{ dir_path, sub });
+    return std.testing.allocator.print("{s}/{s}", .{ dir_path, sub });
 }

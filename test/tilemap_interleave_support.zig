@@ -397,7 +397,7 @@ pub fn buildFullTmx(alloc: std.mem.Allocator, w: u32, h: u32, layer_names: []con
     var list: std.ArrayListUnmanaged(u8) = .empty;
     errdefer list.deinit(alloc);
 
-    const header = try std.fmt.allocPrint(alloc,
+    const header = try alloc.print(
         \\<?xml version="1.0" encoding="UTF-8"?>
         \\<map version="1.10" orientation="orthogonal" width="{d}" height="{d}" tilewidth="16" tileheight="16">
         \\ <tileset firstgid="1" name="test_tiles" tilewidth="16" tileheight="16" columns="4" tilecount="8">
@@ -409,7 +409,7 @@ pub fn buildFullTmx(alloc: std.mem.Allocator, w: u32, h: u32, layer_names: []con
     try list.appendSlice(alloc, header);
 
     for (layer_names) |name| {
-        const lh = try std.fmt.allocPrint(alloc, " <layer name=\"{s}\" width=\"{d}\" height=\"{d}\">\n  <data encoding=\"csv\">\n", .{ name, w, h });
+        const lh = try alloc.print(" <layer name=\"{s}\" width=\"{d}\" height=\"{d}\">\n  <data encoding=\"csv\">\n", .{ name, w, h });
         defer alloc.free(lh);
         try list.appendSlice(alloc, lh);
         var row: u32 = 0;

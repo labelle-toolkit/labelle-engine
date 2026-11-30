@@ -888,7 +888,7 @@ fn appendLit(buf: []u8, cur: *usize, lit: []const u8) error{NoSpace}!void {
 }
 
 fn appendFmt(buf: []u8, cur: *usize, comptime fmt: []const u8, args: anytype) error{NoSpace}!void {
-    const written = std.fmt.bufPrint(buf[cur.*..], fmt, args) catch return error.NoSpace;
+    const written = std.mem.print(buf[cur.*..], fmt, args) catch return error.NoSpace;
     cur.* += written.len;
 }
 

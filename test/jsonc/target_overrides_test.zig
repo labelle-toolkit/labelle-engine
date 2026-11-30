@@ -62,12 +62,12 @@ fn loadWithPrefabs(game: *Game, prefabs: []const PrefabFile, scene_src: []const 
     try tmp_dir.dir.createDir(std.testing.io, "prefabs", .default_dir);
     for (prefabs) |p| {
         var buf: [128]u8 = undefined;
-        const sub = try std.fmt.bufPrint(&buf, "prefabs/{s}.jsonc", .{p.name});
+        const sub = try std.mem.print(&buf, "prefabs/{s}.jsonc", .{p.name});
         try tmp_dir.dir.writeFile(std.testing.io, .{ .sub_path = sub, .data = p.data });
     }
     var path_buf: [std.fs.max_path_bytes]u8 = undefined;
     const len = try tmp_dir.dir.realPath(std.testing.io, &path_buf);
-    const prefab_path = try std.fmt.allocPrint(testing.allocator, "{s}/prefabs", .{path_buf[0..len]});
+    const prefab_path = try testing.allocator.print("{s}/prefabs", .{path_buf[0..len]});
     defer testing.allocator.free(prefab_path);
     try Bridge.loadSceneFromSource(game, scene_src, prefab_path);
 }
@@ -536,7 +536,7 @@ test "runtime spawnFromPrefab fails loudly (and cleanly) on an unmatched @ in th
     });
     var path_buf: [std.fs.max_path_bytes]u8 = undefined;
     const len = try tmp_dir.dir.realPath(std.testing.io, &path_buf);
-    const prefab_path = try std.fmt.allocPrint(testing.allocator, "{s}/prefabs", .{path_buf[0..len]});
+    const prefab_path = try testing.allocator.print("{s}/prefabs", .{path_buf[0..len]});
     defer testing.allocator.free(prefab_path);
 
     var game = Game.init(testing.allocator);

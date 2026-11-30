@@ -90,7 +90,7 @@ const ProbeGame = engine.GameConfig(
 pub const Game = ProbeGame;
 
 pub fn main() !u8 {
-    var gpa: std.heap.DebugAllocator(.{}) = .init;
+    var gpa: std.heap.SafeAllocator = .init(std.heap.page_allocator, .{});
     defer _ = gpa.deinit();
 
     var r1 = R1{};

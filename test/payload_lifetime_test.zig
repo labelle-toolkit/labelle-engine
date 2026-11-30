@@ -204,7 +204,7 @@ pub const OWNED_STATE_PAYLOAD = struct {
         var i: usize = 0;
         while (i < 32) : (i += 1) {
             var buf: [32]u8 = undefined;
-            const name = try std.fmt.bufPrint(&buf, "state_{d}", .{i});
+            const name = try std.mem.print(&buf, "state_{d}", .{i});
             try game.setStateOwned(name);
             game.dispatchEvents();
         }

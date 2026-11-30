@@ -198,7 +198,7 @@ pub fn FakeGfx(comptime with_collection: bool) type {
 fn attrStr(el: []const u8, name: []const u8) ?[]const u8 {
     var buf: [32]u8 = undefined;
     // Leading space so `width="…"` never matches inside `tilewidth="…"`.
-    const needle = std.fmt.bufPrint(&buf, " {s}=\"", .{name}) catch return null;
+    const needle = std.mem.print(&buf, " {s}=\"", .{name}) catch return null;
     const at = std.mem.indexOf(u8, el, needle) orelse return null;
     const start = at + needle.len;
     const end = std.mem.indexOfScalarPos(u8, el, start, '"') orelse return null;

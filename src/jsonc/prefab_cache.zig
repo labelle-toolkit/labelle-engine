@@ -87,7 +87,7 @@ pub const PrefabCache = struct {
     pub fn get(self: *PrefabCache, name: []const u8) ?Value {
         if (self.prefabs.get(name)) |val| return val;
 
-        const path = std.fmt.allocPrint(self.temp, "{s}/{s}.jsonc", .{ self.prefab_dir, name }) catch return null;
+        const path = self.temp.print("{s}/{s}.jsonc", .{ self.prefab_dir, name }) catch return null;
         defer self.temp.free(path);
         const src = std.Io.Dir.cwd().readFileAlloc(io_helper.io(), path, self.persistent, .limited(1024 * 1024)) catch return null;
         var p = JsoncParser.init(self.persistent, src);

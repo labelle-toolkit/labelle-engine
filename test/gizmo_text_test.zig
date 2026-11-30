@@ -37,7 +37,7 @@ test "gizmo text: the string is copied, so a reused caller buffer is safe" {
     defer game.deinit();
 
     var buf: [32]u8 = undefined;
-    game.drawGizmoText(0, 0, try std.fmt.bufPrint(&buf, "fps {d}", .{60}), 0xFF00FF00);
+    game.drawGizmoText(0, 0, try std.mem.print(&buf, "fps {d}", .{60}), 0xFF00FF00);
     // Overwrite the caller's buffer — the arena copy must not follow it.
     @memset(&buf, 'x');
 
@@ -229,7 +229,7 @@ test "GizmoDraw.text stays valid for every draw across an arena realloc" {
     var buf: [32]u8 = undefined;
     const rounds = 40;
     for (0..rounds) |i| {
-        const s = try std.fmt.bufPrint(&buf, "label-{d:0>3}", .{i});
+        const s = try std.mem.print(&buf, "label-{d:0>3}", .{i});
         game.drawGizmoTextScreen(@floatFromInt(i), 0, s, 0xFFFFFFFF);
     }
 
@@ -239,7 +239,7 @@ test "GizmoDraw.text stays valid for every draw across an arena realloc" {
 
     // Every draw — not just the last — must still name its own text.
     for (0..rounds) |i| {
-        const want = try std.fmt.bufPrint(&buf, "label-{d:0>3}", .{i});
+        const want = try std.mem.print(&buf, "label-{d:0>3}", .{i});
         try testing.expectEqualStrings(want, draws[i].text);
     }
 }

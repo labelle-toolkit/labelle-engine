@@ -48,7 +48,7 @@ const LoopbackHarness = struct {
     }
 
     fn hostPort(self: *LoopbackHarness, buf: []u8) ![]const u8 {
-        return std.fmt.bufPrint(buf, "127.0.0.1:{d}", .{self.port});
+        return std.mem.print(buf, "127.0.0.1:{d}", .{self.port});
     }
 
     fn accept(self: *LoopbackHarness) !void {

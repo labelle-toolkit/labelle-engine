@@ -54,7 +54,7 @@ test "Preview: connect rejects malformed host:port" {
 // with `error.SkipZigTest` on Windows (see `skipIfWindows` below);
 // the harness itself is wrapped in a `comptime` switch so the
 // POSIX-only externs don't get instantiated for the Windows build.
-const is_windows = @import("builtin").os.tag == .windows;
+const is_windows = @import("builtin").target.os.tag == .windows;
 
 fn skipIfWindows() !void {
     if (is_windows) return error.SkipZigTest;
@@ -108,7 +108,7 @@ const nanosleep = posix_externs.nanosleep;
 /// which was removed in 0.16. Uses `CLOCK_MONOTONIC` directly via libc
 /// (POSIX-only, same constraint as everything else in this test).
 fn monotonicMs() i64 {
-    const CLOCK_MONOTONIC: c_int = if (@import("builtin").os.tag.isDarwin()) 6 else 1;
+    const CLOCK_MONOTONIC: c_int = if (@import("builtin").target.os.tag.isDarwin()) 6 else 1;
     var ts: Timespec = undefined;
     _ = clock_gettime(CLOCK_MONOTONIC, &ts);
     return @as(i64, ts.sec) * 1000 + @divTrunc(@as(i64, ts.nsec), 1_000_000);
@@ -155,7 +155,7 @@ const LoopbackHarness = struct {
     }
 
     fn hostPort(self: *LoopbackHarness, buf: []u8) ![]const u8 {
-        return std.fmt.bufPrint(buf, "127.0.0.1:{d}", .{self.port});
+        return std.mem.print(buf, "127.0.0.1:{d}", .{self.port});
     }
 
     fn accept(self: *LoopbackHarness) !void {
@@ -718,7 +718,7 @@ test "Game lifecycle: createEntity + addComponent emit telemetry; destroy + filt
     const sprite_name = @typeName(TestSprite);
 
     var sub_buf: [256]u8 = undefined;
-    const sub_line = try std.fmt.bufPrint(
+    const sub_line = try std.mem.print(
         &sub_buf,
         "{{\"kind\":\"subscribe\",\"components\":[\"{s}\",\"{s}\"]}}",
         .{ pos_name, sprite_name },

@@ -181,7 +181,7 @@ pub fn totalSize(opts: Options) u64 {
 /// always succeed on supported platforms — same "return 0 on
 /// theoretical failure" pattern).
 pub fn nowNs() u64 {
-    if (builtin.os.tag == .windows) {
+    if (builtin.target.os.tag == .windows) {
         var freq: i64 = 0;
         var counter: i64 = 0;
         if (windows.QueryPerformanceFrequency(&freq) == 0) return 0;
@@ -207,9 +207,9 @@ pub fn nowNs() u64 {
 /// macOS / Linux; Win32 section-object handle on Windows. Kept
 /// in the public API only as the producer's / consumer's stored
 /// field — callers don't touch it.
-pub const Handle = if (builtin.os.tag == .windows) std.os.windows.HANDLE else std.c.fd_t;
+pub const Handle = if (builtin.target.os.tag == .windows) std.os.windows.HANDLE else std.c.fd_t;
 
-const windows = if (builtin.os.tag == .windows) struct {
+const windows = if (builtin.target.os.tag == .windows) struct {
     const win = std.os.windows;
 
     // Win32 file-mapping protection / access constants
@@ -295,7 +295,7 @@ fn createMapping(name: [:0]const u8, total: u64) Error!MappedRegion {
     if (comptime !has_posix_shm) {
         // See `has_posix_shm`. The preview pipeline isn't reachable here.
         return Error.ShmOpenFailed;
-    } else if (builtin.os.tag == .windows) {
+    } else if (builtin.target.os.tag == .windows) {
         // The producer side. CreateFileMappingW with hFile=INVALID_HANDLE_VALUE
         // creates a section backed by the system paging file (i.e. shared
         // memory). Same name → existing section is reopened with the same
@@ -378,7 +378,7 @@ fn createMapping(name: [:0]const u8, total: u64) Error!MappedRegion {
 fn openMapping(name: [:0]const u8) Error!MappedRegion {
     if (comptime !has_posix_shm) {
         return Error.ShmOpenFailed;
-    } else if (builtin.os.tag == .windows) {
+    } else if (builtin.target.os.tag == .windows) {
         const wname = windows.mappingNameFromPosix(std.heap.page_allocator, name) catch
             return Error.ShmOpenFailed;
         defer std.heap.page_allocator.free(wname);
@@ -455,7 +455,7 @@ fn openMapping(name: [:0]const u8) Error!MappedRegion {
 }
 
 fn unmapRegion(region: *const MappedRegion) void {
-    if (builtin.os.tag == .windows) {
+    if (builtin.target.os.tag == .windows) {
         _ = windows.UnmapViewOfFile(@ptrCast(region.base));
         _ = std.os.windows.CloseHandle(region.handle);
     } else {
@@ -468,7 +468,7 @@ fn unmapRegion(region: *const MappedRegion) void {
 /// Windows where section objects are reference-counted on the handle).
 fn unlinkName(name: [:0]const u8) void {
     if (comptime !has_posix_shm) return;
-    if (builtin.os.tag == .windows) return;
+    if (builtin.target.os.tag == .windows) return;
     _ = std.c.shm_unlink(name.ptr);
 }
 
@@ -482,7 +482,7 @@ fn unlinkName(name: [:0]const u8) void {
 /// (the header carries enough information to size the view), so this helper
 /// is POSIX-only.
 fn fdSize(fd: std.c.fd_t) !u64 {
-    if (builtin.os.tag == .linux) {
+    if (builtin.target.os.tag == .linux) {
         const linux = std.os.linux;
         var sx: linux.Statx = undefined;
         const empty: [*:0]const u8 = "";
@@ -778,7 +778,7 @@ test "producer/consumer round-trip" {
 }
 
 test "windows mapping name conversion strips leading slash" {
-    if (builtin.os.tag != .windows) return error.SkipZigTest;
+    if (builtin.target.os.tag != .windows) return error.SkipZigTest;
     const w = try windows.mappingNameFromPosix(std.testing.allocator, "/lbl-prv-1234-5678");
     defer std.testing.allocator.free(w);
     // "Local\lbl-prv-1234-5678" = 22 UTF-16 code units (no NUL terminator

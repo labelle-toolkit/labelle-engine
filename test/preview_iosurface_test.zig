@@ -44,7 +44,7 @@ fn nowMs() i64 {
     // CLOCK_MONOTONIC == 6 on macOS, 1 on Linux. Both branches valid
     // because the routine is only used inside macOS-gated tests; the
     // Linux value is here purely so the file compiles cross-platform.
-    const CLOCK_MONOTONIC: c_int = if (builtin.os.tag.isDarwin()) 6 else 1;
+    const CLOCK_MONOTONIC: c_int = if (builtin.target.os.tag.isDarwin()) 6 else 1;
     var ts: Timespec = undefined;
     _ = clock_gettime(CLOCK_MONOTONIC, &ts);
     return @as(i64, ts.sec) * 1000 + @divTrunc(@as(i64, ts.nsec), 1_000_000);
@@ -176,7 +176,7 @@ const LoopbackHarness = struct {
     }
 
     fn hostPort(self: *LoopbackHarness, buf: []u8) ![]const u8 {
-        return std.fmt.bufPrint(buf, "127.0.0.1:{d}", .{self.port});
+        return std.mem.print(buf, "127.0.0.1:{d}", .{self.port});
     }
 
     fn accept(self: *LoopbackHarness) !void {
@@ -260,7 +260,7 @@ fn readOffer(h: *LoopbackHarness) !Offer {
     const parsed = try std.json.parseFromSliceLeaky(Parsed, arena.allocator(), line, .{});
     try std.testing.expectEqualStrings("frame_offer", parsed.kind);
     return .{
-        .shm_name = try std.testing.allocator.dupeZ(u8, parsed.shm_name),
+        .shm_name = try std.testing.allocator.dupeSentinel(u8, parsed.shm_name, 0),
         .width = parsed.width,
         .height = parsed.height,
         .format = try std.testing.allocator.dupe(u8, parsed.format),
@@ -276,7 +276,7 @@ fn freeOffer(o: Offer) void {
 // ── Tests ──────────────────────────────────────────────────────────
 
 test "beginFrameStreamIOSurface emits frame_offer with iosurface_bgra8 format" {
-    if (builtin.os.tag != .macos) return;
+    if (builtin.target.os.tag != .macos) return;
     var h = try LoopbackHarness.init();
     defer h.deinit();
     var p = try connectPair(&h);
@@ -295,7 +295,7 @@ test "beginFrameStreamIOSurface emits frame_offer with iosurface_bgra8 format" {
 }
 
 test "in-test Consumer attaches, sees ControlBlock, looks up every surface" {
-    if (builtin.os.tag != .macos) return;
+    if (builtin.target.os.tag != .macos) return;
     var h = try LoopbackHarness.init();
     defer h.deinit();
     var p = try connectPair(&h);
@@ -323,7 +323,7 @@ test "in-test Consumer attaches, sees ControlBlock, looks up every surface" {
 }
 
 test "publishFrameIOSurface writes pixels (RGBA→BGRA swizzle); consumer reads them back" {
-    if (builtin.os.tag != .macos) return;
+    if (builtin.target.os.tag != .macos) return;
     var h = try LoopbackHarness.init();
     defer h.deinit();
     var p = try connectPair(&h);
@@ -381,7 +381,7 @@ test "publishFrameIOSurface writes pixels (RGBA→BGRA swizzle); consumer reads 
 }
 
 test "publishFrameIOSurface returns StreamNotActive when editor hasn't accepted" {
-    if (builtin.os.tag != .macos) return;
+    if (builtin.target.os.tag != .macos) return;
     var h = try LoopbackHarness.init();
     defer h.deinit();
     var p = try connectPair(&h);
@@ -396,7 +396,7 @@ test "publishFrameIOSurface returns StreamNotActive when editor hasn't accepted"
 }
 
 test "publishFrameIOSurface returns InvalidFrameSize on wrong buffer size" {
-    if (builtin.os.tag != .macos) return;
+    if (builtin.target.os.tag != .macos) return;
     var h = try LoopbackHarness.init();
     defer h.deinit();
     var p = try connectPair(&h);
@@ -414,7 +414,7 @@ test "publishFrameIOSurface returns InvalidFrameSize on wrong buffer size" {
 }
 
 test "publishFrameIOSurface increments frame_idx monotonically" {
-    if (builtin.os.tag != .macos) return;
+    if (builtin.target.os.tag != .macos) return;
     var h = try LoopbackHarness.init();
     defer h.deinit();
     var p = try connectPair(&h);
@@ -439,7 +439,7 @@ test "publishFrameIOSurface increments frame_idx monotonically" {
 }
 
 test "endFrameStreamIOSurface tears down ring; subsequent publish is StreamNotActive" {
-    if (builtin.os.tag != .macos) return;
+    if (builtin.target.os.tag != .macos) return;
     var h = try LoopbackHarness.init();
     defer h.deinit();
     var p = try connectPair(&h);
@@ -459,7 +459,7 @@ test "endFrameStreamIOSurface tears down ring; subsequent publish is StreamNotAc
 // ── Path-A producer API (#553) ─────────────────────────────────────
 
 test "getIOSurfaceAt returns non-null for valid slots and null for out-of-range" {
-    if (builtin.os.tag != .macos) return;
+    if (builtin.target.os.tag != .macos) return;
     var h = try LoopbackHarness.init();
     defer h.deinit();
     var p = try connectPair(&h);
@@ -479,7 +479,7 @@ test "getIOSurfaceAt returns non-null for valid slots and null for out-of-range"
 }
 
 test "getIOSurfaceAt returns null when no iosurface stream is active" {
-    if (builtin.os.tag != .macos) return;
+    if (builtin.target.os.tag != .macos) return;
     var h = try LoopbackHarness.init();
     defer h.deinit();
     var p = try connectPair(&h);
@@ -490,7 +490,7 @@ test "getIOSurfaceAt returns null when no iosurface stream is active" {
 }
 
 test "signalSlotReady advances frame_index and bumps header.latest to the slot" {
-    if (builtin.os.tag != .macos) return;
+    if (builtin.target.os.tag != .macos) return;
     var h = try LoopbackHarness.init();
     defer h.deinit();
     var p = try connectPair(&h);
@@ -522,7 +522,7 @@ test "signalSlotReady advances frame_index and bumps header.latest to the slot" 
 }
 
 test "signalSlotReady returns StreamNotActive without an active iosurface stream" {
-    if (builtin.os.tag != .macos) return;
+    if (builtin.target.os.tag != .macos) return;
     var h = try LoopbackHarness.init();
     defer h.deinit();
     var p = try connectPair(&h);
@@ -534,7 +534,7 @@ test "signalSlotReady returns StreamNotActive without an active iosurface stream
 }
 
 test "signalSlotReady returns StreamNotActive before the editor accepts" {
-    if (builtin.os.tag != .macos) return;
+    if (builtin.target.os.tag != .macos) return;
     var h = try LoopbackHarness.init();
     defer h.deinit();
     var p = try connectPair(&h);
@@ -549,7 +549,7 @@ test "signalSlotReady returns StreamNotActive before the editor accepts" {
 }
 
 test "signalSlotReady returns InvalidFrameSize for slot >= ring_size" {
-    if (builtin.os.tag != .macos) return;
+    if (builtin.target.os.tag != .macos) return;
     var h = try LoopbackHarness.init();
     defer h.deinit();
     var p = try connectPair(&h);
@@ -567,7 +567,7 @@ test "signalSlotReady returns InvalidFrameSize for slot >= ring_size" {
 }
 
 test "signalSlotReady: consumer reads back content pre-populated via getIOSurfaceAt (no-copy round-trip)" {
-    if (builtin.os.tag != .macos) return;
+    if (builtin.target.os.tag != .macos) return;
     var h = try LoopbackHarness.init();
     defer h.deinit();
     var p = try connectPair(&h);
@@ -620,7 +620,7 @@ test "signalSlotReady: consumer reads back content pre-populated via getIOSurfac
 }
 
 test "SHM and IOSurface modes are mutually exclusive on the same Preview" {
-    if (builtin.os.tag != .macos) return;
+    if (builtin.target.os.tag != .macos) return;
 
     // SHM first, then IOSurface — must reject.
     {

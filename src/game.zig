@@ -187,7 +187,7 @@ pub fn GameConfigWithYAxis(
 
     return struct {
         const Self = @This();
-        const is_debug = builtin.mode == .Debug;
+        const is_debug = builtin.mode == .debug;
 
         // Debug-only: entity tombstone tracking (#419, #420)
         pub const tombstone_size = 64;

@@ -219,14 +219,14 @@ pub fn allocShmName(self: *Preview) error{OutOfMemory}![:0]u8 {
     // `GetCurrentProcessId` (returns DWORD = u32). Either way the
     // shm-name fingerprint just needs 32 bits to disambiguate
     // per-process.
-    const pid: u32 = if (builtin.os.tag == .windows)
+    const pid: u32 = if (builtin.target.os.tag == .windows)
         socket.getCurrentProcessId()
     else
         @bitCast(@as(i32, @intCast(std.c.getpid())));
     const stream_id = @atomicRmw(u32, &next_stream_id, .Add, 1, .monotonic) +% 1;
     // `std.fmt.allocPrintZ` was removed pre-0.16 — use the
     // explicit-sentinel form. `0` is `\0`.
-    return std.fmt.allocPrintSentinel(self.inbox_alloc, "/lbl-prv-{x}-{x}", .{
+    return self.inbox_alloc.printSentinel("/lbl-prv-{x}-{x}", .{
         pid,
         stream_id,
     }, 0);
@@ -252,7 +252,7 @@ pub fn beginFrameStreamIOSurface(
     width: u32,
     height: u32,
 ) PublishError!void {
-    if (builtin.os.tag != .macos) return error.PlatformUnsupported;
+    if (builtin.target.os.tag != .macos) return error.PlatformUnsupported;
     // Reject if SHM mode is already active. See the mirror guard
     // in `beginFrameStream`.
     if (self.frame_producer != null) return error.WrongFrameMode;
@@ -324,7 +324,7 @@ pub fn beginFrameStreamIOSurface(
 /// past `width * 4` (Apple alignment), so we copy row-by-row
 /// rather than a single memcpy.
 pub fn publishFrameIOSurface(self: *Preview, pixels: []const u8) PublishError!void {
-    if (builtin.os.tag != .macos) return error.PlatformUnsupported;
+    if (builtin.target.os.tag != .macos) return error.PlatformUnsupported;
     const producer = if (self.frame_iosurface_producer != null)
         &self.frame_iosurface_producer.?
     else
@@ -374,7 +374,7 @@ pub fn publishFrameIOSurface(self: *Preview, pixels: []const u8) PublishError!vo
 /// is macOS-only by construction). Pair with
 /// `signalSlotReady` to publish a slot the caller rendered into.
 pub fn getIOSurfaceAt(self: *const Preview, slot: u32) ?preview_iosurface.IOSurfaceRef {
-    if (builtin.os.tag != .macos) return null;
+    if (builtin.target.os.tag != .macos) return null;
     const p = if (self.frame_iosurface_producer) |*pp| pp else return null;
     // `surfaceAt` already returns null (the inner `?*opaque` null)
     // for out-of-range slots; collapse that into the outer
@@ -406,7 +406,7 @@ pub fn getIOSurfaceAt(self: *const Preview, slot: u32) ?preview_iosurface.IOSurf
 /// `publishFrame` error vocabulary, even though no pixel
 /// dimensions are involved).
 pub fn signalSlotReady(self: *Preview, slot: u32) PublishError!void {
-    if (builtin.os.tag != .macos) return error.PlatformUnsupported;
+    if (builtin.target.os.tag != .macos) return error.PlatformUnsupported;
     const p = if (self.frame_iosurface_producer != null)
         &self.frame_iosurface_producer.?
     else

@@ -104,7 +104,7 @@ const TestCodec = struct {
         return std.fmt.parseInt(u8, bytes, 10) catch 7;
     }
     pub fn encode(value: u8, buf: []u8) ![]const u8 {
-        return std.fmt.bufPrint(buf, "{d}", .{value});
+        return std.mem.print(buf, "{d}", .{value});
     }
 };
 const TestStore = struct {
