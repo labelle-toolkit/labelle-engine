@@ -541,7 +541,7 @@ pub const Producer = struct {
             .latest = opts.ring_size,
             .frame_count = 0,
             .shutdown = 0,
-            ._pad = [_]u8{0} ** 4,
+            ._pad = @splat(0),
         };
 
         return .{

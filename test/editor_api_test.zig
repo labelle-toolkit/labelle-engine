@@ -847,7 +847,7 @@ const CamCamera = struct {
     y: f32 = 0,
     zoom: f32 = 1,
     // Inline tag buffer, mirroring gfx `CameraWith.tag_buf` (#723/#724).
-    tag_buf: [16:0]u8 = [_:0]u8{0} ** 16,
+    tag_buf: [16:0]u8 = @splat(0),
     tag_len: u8 = 0,
 
     const ViewRect = struct { x: f32, y: f32, width: f32, height: f32 };

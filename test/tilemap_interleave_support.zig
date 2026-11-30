@@ -114,7 +114,7 @@ pub const LayerEnum = enum {
 
 pub const sentinel_base: u32 = 90000;
 pub fn layerSentinel(comptime l: LayerEnum) u32 {
-    return sentinel_base + @intFromEnum(l);
+    return sentinel_base + @backingInt(l);
 }
 
 /// Minimal world camera mirroring gfx's `CameraWith` begin/end + getViewport.
@@ -184,7 +184,7 @@ pub const HookRender = struct {
     textures: std.AutoHashMapUnmanaged(u32, MockBackend.Texture) = .empty,
     next_id: u32 = 1,
     render_count: usize = 0,
-    cameras: [4]MockCamera = [_]MockCamera{.{}} ** 4,
+    cameras: [4]MockCamera = @splat(.{}),
     /// Number of active cameras the render loop iterates (split-screen).
     active_cameras: u8 = 1,
     screen_height: f32 = 600,

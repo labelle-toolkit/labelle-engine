@@ -6,13 +6,13 @@ const engine = @import("animation");
 
 test "anim_timing: the two axes carry the expected tags" {
     // AdvanceMode — the timer driver.
-    try testing.expectEqual(@as(u2, 0), @intFromEnum(engine.AdvanceMode.time));
-    try testing.expectEqual(@as(u2, 1), @intFromEnum(engine.AdvanceMode.distance));
-    try testing.expectEqual(@as(u2, 2), @intFromEnum(engine.AdvanceMode.static));
+    try testing.expectEqual(@as(u2, 0), @backingInt(engine.AdvanceMode.time));
+    try testing.expectEqual(@as(u2, 1), @backingInt(engine.AdvanceMode.distance));
+    try testing.expectEqual(@as(u2, 2), @backingInt(engine.AdvanceMode.static));
     // BoundaryMode — boundary behavior.
-    try testing.expectEqual(@as(u2, 0), @intFromEnum(engine.BoundaryMode.loop));
-    try testing.expectEqual(@as(u2, 1), @intFromEnum(engine.BoundaryMode.once));
-    try testing.expectEqual(@as(u2, 2), @intFromEnum(engine.BoundaryMode.ping_pong));
+    try testing.expectEqual(@as(u2, 0), @backingInt(engine.BoundaryMode.loop));
+    try testing.expectEqual(@as(u2, 1), @backingInt(engine.BoundaryMode.once));
+    try testing.expectEqual(@as(u2, 2), @backingInt(engine.BoundaryMode.ping_pong));
 }
 
 test "anim_timing: old names still resolve to the shared types (deprecated aliases)" {

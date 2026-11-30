@@ -423,7 +423,7 @@ test "emitEntityCreated: writes magic+kind+length+payload with optional prefab n
 
     var payload_buf: [256]u8 = undefined;
     const frame = try harness.readBinaryFrame(&payload_buf);
-    try std.testing.expectEqual(@intFromEnum(BinaryFrameKind.entity_created), frame.kind);
+    try std.testing.expectEqual(@backingInt(BinaryFrameKind.entity_created), frame.kind);
     try std.testing.expectEqual(@as(u64, 42), std.mem.readInt(u64, frame.payload[0..8], .little));
     try std.testing.expectEqual(@as(u16, 6), std.mem.readInt(u16, frame.payload[8..10], .little));
     try std.testing.expectEqualStrings("Player", frame.payload[10..16]);
@@ -431,7 +431,7 @@ test "emitEntityCreated: writes magic+kind+length+payload with optional prefab n
     // null prefab name → name_len = 0, no name bytes.
     try preview.emitEntityCreated(43, null);
     const frame2 = try harness.readBinaryFrame(&payload_buf);
-    try std.testing.expectEqual(@intFromEnum(BinaryFrameKind.entity_created), frame2.kind);
+    try std.testing.expectEqual(@backingInt(BinaryFrameKind.entity_created), frame2.kind);
     try std.testing.expectEqual(@as(u64, 43), std.mem.readInt(u64, frame2.payload[0..8], .little));
     try std.testing.expectEqual(@as(u16, 0), std.mem.readInt(u16, frame2.payload[8..10], .little));
     try std.testing.expectEqual(@as(usize, 10), frame2.payload.len);
@@ -452,7 +452,7 @@ test "emitEntityDestroyed: writes magic+kind+length+entity_id" {
 
     var payload_buf: [64]u8 = undefined;
     const frame = try harness.readBinaryFrame(&payload_buf);
-    try std.testing.expectEqual(@intFromEnum(BinaryFrameKind.entity_destroyed), frame.kind);
+    try std.testing.expectEqual(@backingInt(BinaryFrameKind.entity_destroyed), frame.kind);
     try std.testing.expectEqual(@as(usize, 8), frame.payload.len);
     try std.testing.expectEqual(@as(u64, 0xDEADBEEF), std.mem.readInt(u64, frame.payload[0..8], .little));
 }
@@ -483,7 +483,7 @@ test "emitComponentChanged: only emits when component is subscribed" {
 
     var payload_buf: [256]u8 = undefined;
     const frame = try harness.readBinaryFrame(&payload_buf);
-    try std.testing.expectEqual(@intFromEnum(BinaryFrameKind.component_changed), frame.kind);
+    try std.testing.expectEqual(@backingInt(BinaryFrameKind.component_changed), frame.kind);
     // [u64 entity_id][u16 name_len][name][u32 data_len][data]
     try std.testing.expectEqual(@as(u64, 7), std.mem.readInt(u64, frame.payload[0..8], .little));
     const name_len = std.mem.readInt(u16, frame.payload[8..10], .little);
@@ -565,7 +565,7 @@ test "Preview: JSON heartbeats and binary frames multiplex on one socket" {
         try std.testing.expectEqual(binary_magic, try harness.peekByte());
         var buf: [256]u8 = undefined;
         const f = try harness.readBinaryFrame(&buf);
-        try std.testing.expectEqual(@intFromEnum(BinaryFrameKind.entity_created), f.kind);
+        try std.testing.expectEqual(@backingInt(BinaryFrameKind.entity_created), f.kind);
     }
     // 3. heartbeat (JSON)
     {
@@ -579,14 +579,14 @@ test "Preview: JSON heartbeats and binary frames multiplex on one socket" {
         try std.testing.expectEqual(binary_magic, try harness.peekByte());
         var buf: [256]u8 = undefined;
         const f = try harness.readBinaryFrame(&buf);
-        try std.testing.expectEqual(@intFromEnum(BinaryFrameKind.component_changed), f.kind);
+        try std.testing.expectEqual(@backingInt(BinaryFrameKind.component_changed), f.kind);
     }
     // 5. entity_destroyed (binary)
     {
         try std.testing.expectEqual(binary_magic, try harness.peekByte());
         var buf: [256]u8 = undefined;
         const f = try harness.readBinaryFrame(&buf);
-        try std.testing.expectEqual(@intFromEnum(BinaryFrameKind.entity_destroyed), f.kind);
+        try std.testing.expectEqual(@backingInt(BinaryFrameKind.entity_destroyed), f.kind);
     }
     // 6. bye (JSON)
     {
@@ -740,7 +740,7 @@ test "Game lifecycle: createEntity + addComponent emit telemetry; destroy + filt
     // entity_created(e1)
     {
         const f = try nextBinaryFrame(&harness, &payload_buf);
-        try std.testing.expectEqual(@intFromEnum(BinaryFrameKind.entity_created), f.kind);
+        try std.testing.expectEqual(@backingInt(BinaryFrameKind.entity_created), f.kind);
         const id = std.mem.readInt(u64, f.payload[0..8], .little);
         try std.testing.expectEqual(@as(u64, @intCast(e1)), id);
         const name_len = std.mem.readInt(u16, f.payload[8..10], .little);
@@ -750,7 +750,7 @@ test "Game lifecycle: createEntity + addComponent emit telemetry; destroy + filt
     // component_changed(TestPos)
     {
         const f = try nextBinaryFrame(&harness, &payload_buf);
-        try std.testing.expectEqual(@intFromEnum(BinaryFrameKind.component_changed), f.kind);
+        try std.testing.expectEqual(@backingInt(BinaryFrameKind.component_changed), f.kind);
         const id = std.mem.readInt(u64, f.payload[0..8], .little);
         try std.testing.expectEqual(@as(u64, @intCast(e1)), id);
         const name_len = std.mem.readInt(u16, f.payload[8..10], .little);
@@ -767,7 +767,7 @@ test "Game lifecycle: createEntity + addComponent emit telemetry; destroy + filt
     // component_changed(TestSprite)
     {
         const f = try nextBinaryFrame(&harness, &payload_buf);
-        try std.testing.expectEqual(@intFromEnum(BinaryFrameKind.component_changed), f.kind);
+        try std.testing.expectEqual(@backingInt(BinaryFrameKind.component_changed), f.kind);
         const name_len = std.mem.readInt(u16, f.payload[8..10], .little);
         try std.testing.expectEqualStrings(sprite_name, f.payload[10 .. 10 + name_len]);
     }
@@ -776,7 +776,7 @@ test "Game lifecycle: createEntity + addComponent emit telemetry; destroy + filt
     game.destroyEntity(e1);
     {
         const f = try nextBinaryFrame(&harness, &payload_buf);
-        try std.testing.expectEqual(@intFromEnum(BinaryFrameKind.entity_destroyed), f.kind);
+        try std.testing.expectEqual(@backingInt(BinaryFrameKind.entity_destroyed), f.kind);
         const id = std.mem.readInt(u64, f.payload[0..8], .little);
         try std.testing.expectEqual(@as(u64, @intCast(e1)), id);
     }
@@ -794,7 +794,7 @@ test "Game lifecycle: createEntity + addComponent emit telemetry; destroy + filt
 
     {
         const f = try nextBinaryFrame(&harness, &payload_buf);
-        try std.testing.expectEqual(@intFromEnum(BinaryFrameKind.entity_created), f.kind);
+        try std.testing.expectEqual(@backingInt(BinaryFrameKind.entity_created), f.kind);
         const id = std.mem.readInt(u64, f.payload[0..8], .little);
         try std.testing.expectEqual(@as(u64, @intCast(e2)), id);
     }
@@ -802,7 +802,7 @@ test "Game lifecycle: createEntity + addComponent emit telemetry; destroy + filt
     game.destroyEntity(e2);
     {
         const f = try nextBinaryFrame(&harness, &payload_buf);
-        try std.testing.expectEqual(@intFromEnum(BinaryFrameKind.entity_destroyed), f.kind);
+        try std.testing.expectEqual(@backingInt(BinaryFrameKind.entity_destroyed), f.kind);
         const id = std.mem.readInt(u64, f.payload[0..8], .little);
         try std.testing.expectEqual(@as(u64, @intCast(e2)), id);
     }
@@ -851,7 +851,7 @@ test "emitNodeEntered: emits one binary frame when flow is subscribed" {
 
     var payload_buf: [256]u8 = undefined;
     const frame = try harness.readBinaryFrame(&payload_buf);
-    try std.testing.expectEqual(@intFromEnum(BinaryFrameKind.node_entered), frame.kind);
+    try std.testing.expectEqual(@backingInt(BinaryFrameKind.node_entered), frame.kind);
     // [u16 flow_name_len][flow_name][u32 node_id]
     const name_len = std.mem.readInt(u16, frame.payload[0..2], .little);
     try std.testing.expectEqual(@as(u16, 9), name_len);
@@ -905,7 +905,7 @@ test "emitNodeEntered: stops firing after unsubscribe_flow" {
     // Consume the one expected frame.
     var payload_buf: [256]u8 = undefined;
     const frame = try harness.readBinaryFrame(&payload_buf);
-    try std.testing.expectEqual(@intFromEnum(BinaryFrameKind.node_entered), frame.kind);
+    try std.testing.expectEqual(@backingInt(BinaryFrameKind.node_entered), frame.kind);
 
     try harness.writeJsonLine("{\"kind\":\"unsubscribe_flow\",\"flow\":\"player_state_machine\"}");
     try waitForFlowUnsubscribed(&preview, "player_state_machine", 1000);
@@ -945,7 +945,7 @@ test "emitNodeEntered: exact wire-format guard against drift" {
     // payload_len = 2 + 3 + 4 = 9
     const expected = [_]u8{
         binary_magic,
-        @intFromEnum(BinaryFrameKind.node_entered),
+        @backingInt(BinaryFrameKind.node_entered),
         9, 0, 0, 0, // length LE
         3, 0, // name_len LE
         'h', 'u', 'd',
@@ -1091,7 +1091,7 @@ test "emitPinValue: subscribed flow emits a frame with the expected layout" {
 
     var payload_buf: [256]u8 = undefined;
     const frame = try harness.readBinaryFrame(&payload_buf);
-    try std.testing.expectEqual(@intFromEnum(BinaryFrameKind.pin_value), frame.kind);
+    try std.testing.expectEqual(@backingInt(BinaryFrameKind.pin_value), frame.kind);
     const decoded = try decodePinValuePayload(frame.payload);
     try std.testing.expectEqualStrings("move", decoded.flow_name);
     try std.testing.expectEqual(@as(u32, 42), decoded.node_id);
@@ -1121,7 +1121,7 @@ test "emitPinValue: unsubscribe_pin_values stops emission" {
     // Consume the one expected frame.
     var payload_buf: [256]u8 = undefined;
     const frame = try harness.readBinaryFrame(&payload_buf);
-    try std.testing.expectEqual(@intFromEnum(BinaryFrameKind.pin_value), frame.kind);
+    try std.testing.expectEqual(@backingInt(BinaryFrameKind.pin_value), frame.kind);
 
     try harness.writeJsonLine("{\"kind\":\"unsubscribe_pin_values\",\"flow\":\"move\"}");
     try waitForPinFlowUnsubscribed(&preview, "move", 1000);
@@ -1161,7 +1161,7 @@ test "emitPinValue: subscribing to flow A doesn't enable emission for flow B" {
 
     var payload_buf: [256]u8 = undefined;
     const frame = try harness.readBinaryFrame(&payload_buf);
-    try std.testing.expectEqual(@intFromEnum(BinaryFrameKind.pin_value), frame.kind);
+    try std.testing.expectEqual(@backingInt(BinaryFrameKind.pin_value), frame.kind);
     const decoded = try decodePinValuePayload(frame.payload);
     try std.testing.expectEqualStrings("alpha", decoded.flow_name);
     try std.testing.expectEqual(@as(u32, 2), decoded.node_id);
@@ -1200,7 +1200,7 @@ test "emitPinValue: pin_name with non-ASCII and quotes round-trips through the w
     for (cases, 0..) |c, i| {
         try preview.emitPinValue("flow_unicode", @intCast(i), c.name, c.value);
         const frame = try harness.readBinaryFrame(&payload_buf);
-        try std.testing.expectEqual(@intFromEnum(BinaryFrameKind.pin_value), frame.kind);
+        try std.testing.expectEqual(@backingInt(BinaryFrameKind.pin_value), frame.kind);
         const decoded = try decodePinValuePayload(frame.payload);
         try std.testing.expectEqualStrings("flow_unicode", decoded.flow_name);
         try std.testing.expectEqual(@as(u32, @intCast(i)), decoded.node_id);
@@ -1283,7 +1283,7 @@ test "emitPinValue: exact wire-format guard against drift" {
     // payload_len = 2 + 3 + 4 + 2 + 1 + 8 = 20
     const expected = [_]u8{
         binary_magic,
-        @intFromEnum(BinaryFrameKind.pin_value),
+        @backingInt(BinaryFrameKind.pin_value),
         20, 0, 0, 0, // length LE
         3,  0, // flow_name_len LE
         'h', 'u', 'd',
@@ -1395,13 +1395,13 @@ test "watch_entity: adds id to watched_entities and filters subsequent emits" {
     var payload_buf: [256]u8 = undefined;
     {
         const f = try harness.readBinaryFrame(&payload_buf);
-        try std.testing.expectEqual(@intFromEnum(BinaryFrameKind.component_changed), f.kind);
+        try std.testing.expectEqual(@backingInt(BinaryFrameKind.component_changed), f.kind);
         try std.testing.expectEqual(@as(u64, 42), std.mem.readInt(u64, f.payload[0..8], .little));
     }
     // Second frame must skip 99 entirely and be the second 42 emit.
     {
         const f = try harness.readBinaryFrame(&payload_buf);
-        try std.testing.expectEqual(@intFromEnum(BinaryFrameKind.component_changed), f.kind);
+        try std.testing.expectEqual(@backingInt(BinaryFrameKind.component_changed), f.kind);
         try std.testing.expectEqual(@as(u64, 42), std.mem.readInt(u64, f.payload[0..8], .little));
         const name_len = std.mem.readInt(u16, f.payload[8..10], .little);
         const data_off: usize = 10 + name_len;
@@ -1491,7 +1491,7 @@ test "emitEntitySnapshot: writes one component_changed frame per (entity, compon
     // Frame 1: Position.
     {
         const f = try harness.readBinaryFrame(&payload_buf);
-        try std.testing.expectEqual(@intFromEnum(BinaryFrameKind.component_changed), f.kind);
+        try std.testing.expectEqual(@backingInt(BinaryFrameKind.component_changed), f.kind);
         try std.testing.expectEqual(@as(u64, 42), std.mem.readInt(u64, f.payload[0..8], .little));
         const name_len = std.mem.readInt(u16, f.payload[8..10], .little);
         try std.testing.expectEqualStrings("Position", f.payload[10 .. 10 + name_len]);
@@ -1503,7 +1503,7 @@ test "emitEntitySnapshot: writes one component_changed frame per (entity, compon
     // Frame 2: Velocity.
     {
         const f = try harness.readBinaryFrame(&payload_buf);
-        try std.testing.expectEqual(@intFromEnum(BinaryFrameKind.component_changed), f.kind);
+        try std.testing.expectEqual(@backingInt(BinaryFrameKind.component_changed), f.kind);
         try std.testing.expectEqual(@as(u64, 42), std.mem.readInt(u64, f.payload[0..8], .little));
         const name_len = std.mem.readInt(u16, f.payload[8..10], .little);
         try std.testing.expectEqualStrings("Velocity", f.payload[10 .. 10 + name_len]);
@@ -1546,7 +1546,7 @@ test "emitEntitySnapshot: skips components the editor did not subscribe to" {
     // Only Position should appear from the snapshot.
     {
         const f = try harness.readBinaryFrame(&payload_buf);
-        try std.testing.expectEqual(@intFromEnum(BinaryFrameKind.component_changed), f.kind);
+        try std.testing.expectEqual(@backingInt(BinaryFrameKind.component_changed), f.kind);
         try std.testing.expectEqual(@as(u64, 7), std.mem.readInt(u64, f.payload[0..8], .little));
         const name_len = std.mem.readInt(u16, f.payload[8..10], .little);
         try std.testing.expectEqualStrings("Position", f.payload[10 .. 10 + name_len]);
@@ -1587,7 +1587,7 @@ test "emitEntitySnapshot: bypasses watched_entities filter for unwatched ids" {
 
     var payload_buf: [256]u8 = undefined;
     const f = try harness.readBinaryFrame(&payload_buf);
-    try std.testing.expectEqual(@intFromEnum(BinaryFrameKind.component_changed), f.kind);
+    try std.testing.expectEqual(@backingInt(BinaryFrameKind.component_changed), f.kind);
     try std.testing.expectEqual(@as(u64, 99), std.mem.readInt(u64, f.payload[0..8], .little));
 }
 

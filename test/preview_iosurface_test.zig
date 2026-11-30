@@ -64,7 +64,7 @@ fn sleepMs(ms: u64) void {
 
 const TestConsumer = struct {
     shm_consumer: shm.Consumer,
-    surfaces: [iosurface.MAX_RING]iosurface.IOSurfaceRef = [_]iosurface.IOSurfaceRef{null} ** iosurface.MAX_RING,
+    surfaces: [iosurface.MAX_RING]iosurface.IOSurfaceRef = @splat(null),
     ring_size: u32 = 0,
     width: u32 = 0,
     height: u32 = 0,
@@ -89,7 +89,7 @@ const TestConsumer = struct {
         if (pixel_format != iosurface.kPixelFormat_BGRA8) return error.PixelFormatMismatch;
 
         var surfaces: [iosurface.MAX_RING]iosurface.IOSurfaceRef =
-            [_]iosurface.IOSurfaceRef{null} ** iosurface.MAX_RING;
+            @splat(null);
         var looked_up: u32 = 0;
         errdefer {
             var i: u32 = 0;

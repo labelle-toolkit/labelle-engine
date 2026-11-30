@@ -21,16 +21,16 @@ const TestAnim = AnimationDef(test_zon);
 // ── AnimationDef ──────────────────────────────────────────
 
 test "AnimationDef: generates Clip enum" {
-    try testing.expectEqual(@as(u8, 0), @intFromEnum(TestAnim.clips.idle));
-    try testing.expectEqual(@as(u8, 1), @intFromEnum(TestAnim.clips.walk));
-    try testing.expectEqual(@as(u8, 2), @intFromEnum(TestAnim.clips.carry));
-    try testing.expectEqual(@as(u8, 3), @intFromEnum(TestAnim.clips.job1));
+    try testing.expectEqual(@as(u8, 0), @backingInt(TestAnim.clips.idle));
+    try testing.expectEqual(@as(u8, 1), @backingInt(TestAnim.clips.walk));
+    try testing.expectEqual(@as(u8, 2), @backingInt(TestAnim.clips.carry));
+    try testing.expectEqual(@as(u8, 3), @backingInt(TestAnim.clips.job1));
 }
 
 test "AnimationDef: generates Variant enum" {
-    try testing.expectEqual(@as(u8, 0), @intFromEnum(TestAnim.variants.m_bald));
-    try testing.expectEqual(@as(u8, 1), @intFromEnum(TestAnim.variants.m_beard));
-    try testing.expectEqual(@as(u8, 2), @intFromEnum(TestAnim.variants.w_india));
+    try testing.expectEqual(@as(u8, 0), @backingInt(TestAnim.variants.m_bald));
+    try testing.expectEqual(@as(u8, 1), @backingInt(TestAnim.variants.m_beard));
+    try testing.expectEqual(@as(u8, 2), @backingInt(TestAnim.variants.w_india));
 }
 
 test "AnimationDef: clipMeta returns correct metadata" {
@@ -92,7 +92,7 @@ test "AnimationDef: clipName and variantName" {
 
 test "AnimationState: advance in time mode" {
     var state = AnimationState{
-        .clip = @intFromEnum(TestAnim.clips.job1),
+        .clip = @backingInt(TestAnim.clips.job1),
         .frame_count = 8,
         .speed = 4.0,
         .mode = .time,
@@ -135,9 +135,9 @@ test "AnimationState: transition resets state" {
 test "AnimationState: transitionFromMeta uses clip metadata" {
     var state = AnimationState{};
     const meta = TestAnim.clipMeta(.walk);
-    state.transitionFromMeta(@intFromEnum(TestAnim.clips.walk), meta);
+    state.transitionFromMeta(@backingInt(TestAnim.clips.walk), meta);
 
-    try testing.expectEqual(@intFromEnum(TestAnim.clips.walk), state.clip);
+    try testing.expectEqual(@backingInt(TestAnim.clips.walk), state.clip);
     try testing.expectEqual(@as(u8, 4), state.frame_count);
     try testing.expectEqual(@as(f32, 15.0), state.speed);
     try testing.expectEqual(engine.AnimMode.distance, state.mode);
@@ -221,7 +221,7 @@ test "AnimationDef: per-slot runs expand the beat table (#664)" {
 
 test "AnimationDef: advanceState maps beats to held slots (#664)" {
     var state = AnimationState{};
-    state.transitionFromMeta(@intFromEnum(FramesAnim.clips.hold), FramesAnim.clipMeta(.hold));
+    state.transitionFromMeta(@backingInt(FramesAnim.clips.hold), FramesAnim.clipMeta(.hold));
 
     // beat_count 3, speed 1 → timer accumulates beats; the held slot 0
     // spans beats 0 and 1, slot 1 is beat 2, then it wraps.
@@ -253,9 +253,9 @@ const override_zon = .{
 const OverrideAnim = AnimationDef(override_zon);
 
 test "AnimationDef: variant enum order and names with clip overrides (#666)" {
-    try testing.expectEqual(@as(u8, 0), @intFromEnum(OverrideAnim.variants.m_bald));
-    try testing.expectEqual(@as(u8, 1), @intFromEnum(OverrideAnim.variants.m_beard));
-    try testing.expectEqual(@as(u8, 2), @intFromEnum(OverrideAnim.variants.w_ginger));
+    try testing.expectEqual(@as(u8, 0), @backingInt(OverrideAnim.variants.m_bald));
+    try testing.expectEqual(@as(u8, 1), @backingInt(OverrideAnim.variants.m_beard));
+    try testing.expectEqual(@as(u8, 2), @backingInt(OverrideAnim.variants.w_ginger));
     try testing.expectEqualStrings("w_ginger", OverrideAnim.variantName(.w_ginger));
     // #665 name resolution still works for a variant a clip overrides.
     const V = OverrideAnim.variants;
@@ -386,14 +386,14 @@ test "AnimationDef: count-form override on an entry-list base (#684)" {
 
 test "AnimationDef: advanceState follows the state's variant row (#684)" {
     // heavy still holds slot 0 at beat 1 where base_gal has moved on.
-    var heavy_state = AnimationState{ .variant = @intFromEnum(EntryOverrideAnim.variants.heavy) };
+    var heavy_state = AnimationState{ .variant = @backingInt(EntryOverrideAnim.variants.heavy) };
     heavy_state.transitionFromMeta(
-        @intFromEnum(EntryOverrideAnim.clips.swing),
+        @backingInt(EntryOverrideAnim.clips.swing),
         EntryOverrideAnim.clipMetaFor(.swing, .heavy),
     );
-    var base_state = AnimationState{ .variant = @intFromEnum(EntryOverrideAnim.variants.base_gal) };
+    var base_state = AnimationState{ .variant = @backingInt(EntryOverrideAnim.variants.base_gal) };
     base_state.transitionFromMeta(
-        @intFromEnum(EntryOverrideAnim.clips.swing),
+        @backingInt(EntryOverrideAnim.clips.swing),
         EntryOverrideAnim.clipMetaFor(.swing, .base_gal),
     );
 
@@ -410,9 +410,9 @@ test "AnimationDef: advanceStateEvents fires the variant's own markers (#684)" {
     // `impact` exists only in heavy's override — base_gal's count-form
     // row stays silent over the same beats.
     var buf = engine.AnimPendingBuf{};
-    var heavy_state = AnimationState{ .variant = @intFromEnum(EntryOverrideAnim.variants.heavy) };
+    var heavy_state = AnimationState{ .variant = @backingInt(EntryOverrideAnim.variants.heavy) };
     heavy_state.transitionFromMeta(
-        @intFromEnum(EntryOverrideAnim.clips.swing),
+        @backingInt(EntryOverrideAnim.clips.swing),
         EntryOverrideAnim.clipMetaFor(.swing, .heavy),
     );
     EntryOverrideAnim.advanceStateEvents(&heavy_state, 3.5, &buf); // crosses beat 2
@@ -421,9 +421,9 @@ test "AnimationDef: advanceStateEvents fires the variant's own markers (#684)" {
     try testing.expectEqual(@as(u8, 1), buf.slice()[0].frame); // heavy's slot 1
 
     buf.clear();
-    var base_state = AnimationState{ .variant = @intFromEnum(EntryOverrideAnim.variants.base_gal) };
+    var base_state = AnimationState{ .variant = @backingInt(EntryOverrideAnim.variants.base_gal) };
     base_state.transitionFromMeta(
-        @intFromEnum(EntryOverrideAnim.clips.swing),
+        @backingInt(EntryOverrideAnim.clips.swing),
         EntryOverrideAnim.clipMetaFor(.swing, .base_gal),
     );
     EntryOverrideAnim.advanceStateEvents(&base_state, 3.5, &buf);
@@ -435,10 +435,10 @@ test "AnimationDef: no-override defs keep base-identical per-variant rows (#684)
     // base row — meta, beat→slot, markers, and names all agree across
     // variants (the #684 byte-identity guarantee, checked per lookup).
     inline for (@typeInfo(TestAnim.clips).@"enum".fields) |cf| {
-        const clip: TestAnim.clips = @enumFromInt(cf.value);
+        const clip: TestAnim.clips = @fromBackingInt(@intCast(cf.value));
         const base = TestAnim.clipMeta(clip);
         inline for (@typeInfo(TestAnim.variants).@"enum".fields) |vf| {
-            const variant: TestAnim.variants = @enumFromInt(vf.value);
+            const variant: TestAnim.variants = @fromBackingInt(@intCast(vf.value));
             const m = TestAnim.clipMetaFor(clip, variant);
             try testing.expectEqual(base.frame_count, m.frame_count);
             try testing.expectEqual(base.entry_count, m.entry_count);
@@ -449,11 +449,11 @@ test "AnimationDef: no-override defs keep base-identical per-variant rows (#684)
             var b: u16 = 0;
             while (b < base.beat_count) : (b += 1) {
                 try testing.expectEqual(
-                    TestAnim.slotForBeat(clip, @enumFromInt(0), b),
+                    TestAnim.slotForBeat(clip, @fromBackingInt(@intCast(0)), b),
                     TestAnim.slotForBeat(clip, variant, b),
                 );
                 try testing.expectEqualStrings(
-                    TestAnim.markerAtBeat(clip, @enumFromInt(0), b),
+                    TestAnim.markerAtBeat(clip, @fromBackingInt(@intCast(0)), b),
                     TestAnim.markerAtBeat(clip, variant, b),
                 );
             }

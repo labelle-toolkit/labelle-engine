@@ -118,8 +118,8 @@ pub fn normalizeHandle(comptime Target: type, tex_id: anytype) Target {
         else => false,
     };
     return switch (@typeInfo(Target)) {
-        .@"enum" => if (src_is_int) @enumFromInt(tex_id) else tex_id,
-        .int => if (src_is_int) @intCast(tex_id) else @intFromEnum(tex_id),
+        .@"enum" => if (src_is_int) @fromBackingInt(@intCast(tex_id)) else tex_id,
+        .int => if (src_is_int) @intCast(tex_id) else @backingInt(tex_id),
         else => tex_id,
     };
 }
@@ -178,7 +178,7 @@ pub fn normalizeFontHandle(comptime Target: type, id: font_types.FontId) Target 
     if (Target == font_types.FontId) return id;
     const bits = packFontId(id);
     return switch (@typeInfo(Target)) {
-        .@"enum" => @enumFromInt(bits),
+        .@"enum" => @fromBackingInt(@intCast(bits)),
         .int => if (@bitSizeOf(Target) >= 32) @intCast(bits) else @intCast(id.index),
         else => @compileError("unsupported renderer font handle type: " ++ @typeName(Target)),
     };
@@ -221,7 +221,7 @@ pub fn Mixin(comptime Game: type) type {
             const tex_id = try self.renderer.loadTexture(texture_path);
             // Convert renderer's TextureId (enum/opaque) to u32 for engine storage
             const id: u32 = if (@typeInfo(@TypeOf(tex_id)) == .@"enum")
-                @intFromEnum(tex_id)
+                @backingInt(tex_id)
             else
                 tex_id;
             const dims = queryTextureDims(self, tex_id);
@@ -231,7 +231,7 @@ pub fn Mixin(comptime Game: type) type {
         pub fn loadAtlasComptimeImpl(self: *Game, name: []const u8, comptime sprites: []const atlas_mod.SpriteData, texture_path: [:0]const u8) !void {
             const tex_id = try self.renderer.loadTexture(texture_path);
             const id: u32 = if (@typeInfo(@TypeOf(tex_id)) == .@"enum")
-                @intFromEnum(tex_id)
+                @backingInt(tex_id)
             else
                 tex_id;
             try self.atlas_manager.loadAtlasComptime(name, sprites, id);
@@ -291,7 +291,7 @@ pub fn Mixin(comptime Game: type) type {
         /// re-uploaded textures. See `lifecycle_mixin.surfaceLost`.
         pub fn loadTextureFromMemoryU32(self: *Game, file_type: [:0]const u8, data: []const u8) !u32 {
             const tex_id = try self.renderer.loadTextureFromMemory(file_type, data);
-            const id: u32 = if (@typeInfo(@TypeOf(tex_id)) == .@"enum") @intFromEnum(tex_id) else tex_id;
+            const id: u32 = if (@typeInfo(@TypeOf(tex_id)) == .@"enum") @backingInt(tex_id) else tex_id;
             if (comptime tracks) {
                 // The ACTIVE world's store: the id was just minted by the
                 // active world's renderer, which is the only registry it
@@ -977,7 +977,7 @@ pub fn Mixin(comptime Game: type) type {
                 if (self.active_world.sprite_cache.lookup(@intCast(entity), sprite.sprite_name, &self.atlas_manager)) |result| {
                     // Only update and mark dirty on cache miss (new sprite or atlas changed)
                     if (self.active_world.sprite_cache.misses != misses_before) {
-                        sprite.texture = @enumFromInt(result.texture_id);
+                        sprite.texture = @fromBackingInt(@intCast(result.texture_id));
                         sprite.source_rect = sourceRectFor(SourceRectOf(Sprite), result);
                         self.renderer.markVisualDirty(entity);
                     }

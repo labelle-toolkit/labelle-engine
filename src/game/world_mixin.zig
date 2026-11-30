@@ -157,7 +157,7 @@ pub fn Mixin(comptime Game: type) type {
             self.bumpRoster();
             // Clear tombstones — old entity IDs are meaningless after ECS reset
             if (comptime is_debug) {
-                self.tombstones = [_]?TombstoneEntry{null} ** tombstone_size;
+                self.tombstones = @splat(null);
                 self.tombstone_cursor = 0;
             }
 

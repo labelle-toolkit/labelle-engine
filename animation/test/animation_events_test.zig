@@ -18,7 +18,7 @@ const marker_zon = .{
     },
 };
 const Def = AnimationDef(marker_zon);
-const punch: u8 = @intFromEnum(Def.clips.punch);
+const punch: u8 = @backingInt(Def.clips.punch);
 
 fn mkPunch() AnimationState {
     const meta = Def.clipMeta(.punch);
@@ -164,7 +164,7 @@ test "advanceStateEvents: transition re-arms the entry marker (#670)" {
 
 test "advanceStateEvents: a static clip emits nothing and holds frame 0 (#670)" {
     const meta = Def.clipMeta(.idle);
-    var state = AnimationState{ .clip = @intFromEnum(Def.clips.idle), .frame_count = meta.frame_count, .mode = .static };
+    var state = AnimationState{ .clip = @backingInt(Def.clips.idle), .frame_count = meta.frame_count, .mode = .static };
     var buf = PendingBuf{};
     Def.advanceStateEvents(&state, 5.0, &buf);
     try testing.expectEqual(@as(usize, 0), buf.len);

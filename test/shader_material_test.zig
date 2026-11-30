@@ -63,7 +63,7 @@ const MockRenderer = struct {
         if (self.fail_create) return error.InvalidShader;
         self.creates += 1;
         if (desc.textures.len > 0) self.last_texture = desc.textures[0].texture;
-        return @enumFromInt(self.creates);
+        return @fromBackingInt(@intCast(self.creates));
     }
     pub fn destroyShaderMaterial(self: *Self, _: sm.Id) void {
         self.destroys += 1;
@@ -283,7 +283,7 @@ test "catalog texture replacement balances success failure and superseded pendin
     try testing.expectEqual(@as(u32, 2), refs(&game, "ready"));
     try game.registerImageFromMemory("cold2", ".png", "fake");
     try testing.expectError(error.TextureNotReady, game.setShaderTexture(e, "s_mask", "cold2"));
-    try game.setShaderTexture(e, "s_mask", @as(core.TextureId, @enumFromInt(99)));
+    try game.setShaderTexture(e, "s_mask", @as(core.TextureId, @fromBackingInt(@intCast(99))));
     try testing.expectEqual(@as(u32, 0), refs(&game, "cold2"));
     try testing.expectEqual(@as(u32, 1), refs(&game, "ready"));
     game.renderer.fail_update = true;
@@ -360,7 +360,7 @@ test "actual atomic scene swap clears shader ownership before new scene loader" 
     game.flushRetiredShaderMaterials();
     try testing.expectEqual(@as(usize, 1), game.renderer.destroys);
     try testing.expectEqual(@as(u64, 2), game.renderer.creates);
-    try testing.expect(game.shaderMaterial(e).? != @as(sm.Id, @enumFromInt(1)));
+    try testing.expect(game.shaderMaterial(e).? != @as(sm.Id, @fromBackingInt(@intCast(1))));
 }
 test "prefab JSONC cannot restore a live shader runtime handle" {
     const Value = engine.SceneValue;
@@ -376,11 +376,11 @@ test "superseding one pending sampler preserves another sampler request" {
     const e = game.createEntity();
     game.addSprite(e, .{});
     var d = descriptor;
-    d.textures = &.{ .{ .name = "s_a", .texture = .{ .id = @enumFromInt(99) } }, .{ .name = "s_b", .texture = .{ .id = @enumFromInt(98) } } };
+    d.textures = &.{ .{ .name = "s_a", .texture = .{ .id = @fromBackingInt(@intCast(99)) } }, .{ .name = "s_b", .texture = .{ .id = @fromBackingInt(@intCast(98)) } } };
     try game.createShaderMaterial(e, d);
     try testing.expectError(error.TextureNotReady, game.setShaderTexture(e, "s_a", "cold_a"));
     try testing.expectError(error.TextureNotReady, game.setShaderTexture(e, "s_b", "cold_b"));
-    try game.setShaderTexture(e, "s_a", @as(core.TextureId, @enumFromInt(97)));
+    try game.setShaderTexture(e, "s_a", @as(core.TextureId, @fromBackingInt(@intCast(97))));
     try testing.expectEqual(@as(u32, 0), refs(&game, "cold_a"));
     try testing.expectEqual(@as(u32, 1), refs(&game, "cold_b"));
     try pumpReady(&game, "cold_b");
@@ -400,7 +400,7 @@ test "zon writer rejects typed authored shader handles" {
     defer game.deinit();
     const Writer = @import("scene").entity_writer.EntityWriter(Game, Empty);
     const e = game.createEntity();
-    _ = Writer.addComponents(e, &game, .{ .Sprite = @as(MockRenderer.Sprite, .{ .material = .{ .shader = @enumFromInt(123) } }) }, null);
+    _ = Writer.addComponents(e, &game, .{ .Sprite = @as(MockRenderer.Sprite, .{ .material = .{ .shader = @fromBackingInt(@intCast(123)) } }) }, null);
     try testing.expectEqual(sm.Id.none, game.ecs_backend.getComponent(e, MockRenderer.Sprite).?.material.shader);
 }
 

@@ -25,7 +25,7 @@ test "RuntimeAnimationDef: byte-equal sprite names + index compatibility (#672)"
     try testing.expectEqual(@as(usize, WorkerAnim.variant_count_val), rt.variant_names.len);
 
     inline for (@typeInfo(WorkerAnim.clips).@"enum".fields) |cf| {
-        const clip: WorkerAnim.clips = @enumFromInt(cf.value);
+        const clip: WorkerAnim.clips = @fromBackingInt(@intCast(cf.value));
         const ci: u8 = cf.value;
         // Clip index must match the comptime ordinal — a live u8 means the
         // same clip on both paths.
@@ -41,7 +41,7 @@ test "RuntimeAnimationDef: byte-equal sprite names + index compatibility (#672)"
         try testing.expectEqualStrings(cm.folder, rm.folder);
 
         inline for (@typeInfo(WorkerAnim.variants).@"enum".fields) |vf| {
-            const variant: WorkerAnim.variants = @enumFromInt(vf.value);
+            const variant: WorkerAnim.variants = @fromBackingInt(@intCast(vf.value));
             const vi: u8 = vf.value;
             try testing.expectEqual(@as(?u8, vi), rt.variantIndex(vf.name));
             // Byte-equal sprite names across every valid slot of the clip.

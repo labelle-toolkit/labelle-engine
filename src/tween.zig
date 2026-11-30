@@ -73,7 +73,7 @@ pub const Step = struct {
 pub const Tween = struct {
     steps: [max_steps]Step = undefined,
     /// Per-step "already finalized/fired" bits. Reset on each loop.
-    fired: [max_steps]bool = [_]bool{false} ** max_steps,
+    fired: [max_steps]bool = @splat(false),
     step_count: u8 = 0,
     elapsed: f32 = 0,
     /// max over steps of `start_offset + duration`; precomputed by the builder.

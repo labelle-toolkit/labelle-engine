@@ -44,7 +44,7 @@ extern "c" fn clock_gettime(clk: c_int, tp: *Timespec) c_int;
 /// (Windows) keep the previous fallback of 1.
 pub const CLOCK_MONOTONIC: c_int = if (@typeInfo(std.c.clockid_t) == .@"enum" and
     @hasField(std.c.clockid_t, "MONOTONIC"))
-    @intCast(@intFromEnum(std.c.clockid_t.MONOTONIC))
+    @intCast(@backingInt(std.c.clockid_t.MONOTONIC))
 else
     1;
 

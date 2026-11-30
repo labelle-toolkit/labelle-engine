@@ -477,7 +477,7 @@ fn SelectiveGame(comptime markers: bool) type {
 
 test "unrequested named markers cannot exhaust lifecycle delivery budget" {
     var game: SelectiveGame(false) = .{};
-    const markers = [_]animation.Marker{.{ .name = "ignored", .frame = 0 }} ** 80;
+    const markers: [80]animation.Marker = @splat(.{ .name = "ignored", .frame = 0 });
     var anim = engine.SpriteAnimation{ .frames = &.{ "a", "b" }, .markers = &markers, .fps = 1, .mode = .once };
     _ = engine.advanceNamedAnimation(&game, 1, &anim, 1);
     try std.testing.expectEqual(@as(u8, 1), anim.frame);

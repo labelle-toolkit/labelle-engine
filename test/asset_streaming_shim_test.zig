@@ -95,7 +95,7 @@ fn MockRenderer(comptime Entity: type) type {
         // id the round-trip test can assert against.
         pub const mock_tex_id: u32 = 77;
         pub fn loadTextureFromMemory(_: *Self, _: [:0]const u8, _: []const u8) !core.TextureId {
-            return @enumFromInt(mock_tex_id);
+            return @fromBackingInt(@intCast(mock_tex_id));
         }
 
         // Not used on the catalog path (the catalog-managed upload
@@ -116,7 +116,7 @@ fn MockRenderer(comptime Entity: type) type {
         // this mock declared one, which let the engine's normalization
         // compile here and fail in an actual game.
         pub fn nativeTextureId(_: *const Self, _: core.TextureId) ?core.BackendTextureId {
-            return @enumFromInt(mock_backend_id);
+            return @fromBackingInt(@intCast(mock_backend_id));
         }
 
         // #817: the seam `game.unloadTexture` forwards to. Same shape as the
@@ -781,7 +781,7 @@ test "game.nativeTextureId forwards to the renderer's seam" {
 
     // And an already-typed handle still works, so both spellings are accepted.
     // Typed as core's `TextureId` — what the real gfx seam takes.
-    const typed: core.TextureId = @enumFromInt(1 << 31);
+    const typed: core.TextureId = @fromBackingInt(@intCast(1 << 31));
     try testing.expectEqual(backend_id.toInt(), game.nativeTextureId(typed).?.toInt());
 }
 
@@ -812,14 +812,14 @@ test "game.unloadTexture forwards a bare u32 handle to the renderer" {
     try testing.expectEqual(@as(u32, 1), game.renderer.unload_calls);
     // Forwarded, not merely counted: the renderer saw THIS handle, widened
     // into core's `TextureId` rather than reinterpreted or truncated.
-    try testing.expectEqual(engine_handle, @intFromEnum(game.renderer.last_unloaded.?));
+    try testing.expectEqual(engine_handle, @backingInt(game.renderer.last_unloaded.?));
 }
 
 test "game.unloadTexture accepts an already-typed handle too" {
     var game = TestGame.init(testing.allocator);
     defer game.deinit();
 
-    const typed: core.TextureId = @enumFromInt(4242);
+    const typed: core.TextureId = @fromBackingInt(@intCast(4242));
     game.unloadTexture(typed);
 
     try testing.expectEqual(@as(u32, 1), game.renderer.unload_calls);
@@ -839,7 +839,7 @@ test "game.unloadTexture round-trips the handle loadTextureFromMemory returned" 
     game.unloadTexture(handle);
 
     try testing.expectEqual(@as(u32, 1), game.renderer.unload_calls);
-    try testing.expectEqual(handle, @intFromEnum(game.renderer.last_unloaded.?));
+    try testing.expectEqual(handle, @backingInt(game.renderer.last_unloaded.?));
 }
 
 test "game.unloadTexture is a silent no-op on a renderer without the seam" {
@@ -905,15 +905,15 @@ test "game.unloadTexture is a silent no-op on a renderer without the seam" {
 test "normalizeHandle: int caller -> enum target" {
     const E = enum(u32) { invalid = 0, _ };
     const out = engine.normalizeTextureHandle(E, @as(u32, 4242));
-    try testing.expectEqual(@as(u32, 4242), @intFromEnum(out));
+    try testing.expectEqual(@as(u32, 4242), @backingInt(out));
     try testing.expectEqual(E, @TypeOf(out));
 }
 
 test "normalizeHandle: enum caller -> enum target passes through" {
     const E = enum(u32) { invalid = 0, _ };
-    const in: E = @enumFromInt(1 << 31);
+    const in: E = @fromBackingInt(@intCast(1 << 31));
     const out = engine.normalizeTextureHandle(E, in);
-    try testing.expectEqual(@as(u32, 1 << 31), @intFromEnum(out));
+    try testing.expectEqual(@as(u32, 1 << 31), @backingInt(out));
 }
 
 test "normalizeHandle: int caller -> INT target (the case that would not compile)" {
@@ -924,7 +924,7 @@ test "normalizeHandle: int caller -> INT target (the case that would not compile
 
 test "normalizeHandle: enum caller -> INT target" {
     const E = enum(u32) { invalid = 0, _ };
-    const in: E = @enumFromInt(77);
+    const in: E = @fromBackingInt(@intCast(77));
     const out = engine.normalizeTextureHandle(u32, in);
     try testing.expectEqual(@as(u32, 77), out);
 }

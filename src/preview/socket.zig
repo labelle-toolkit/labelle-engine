@@ -78,7 +78,7 @@ const socket_io = if (builtin.os.tag == .windows) struct {
     pub const F_GETFL: c_int = std.c.F.GETFL;
     pub const F_SETFL: c_int = std.c.F.SETFL;
     pub const O_NONBLOCK: c_int = @bitCast(@as(u32, @bitCast(std.c.O{ .NONBLOCK = true })));
-    pub const EAGAIN: c_int = @intFromEnum(std.c.E.AGAIN);
+    pub const EAGAIN: c_int = @backingInt(std.c.E.AGAIN);
 
     pub fn raw_close(fd: c_int) c_int {
         return close(fd);

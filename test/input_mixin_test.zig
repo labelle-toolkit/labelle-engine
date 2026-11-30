@@ -136,7 +136,7 @@ test "isKeyReleased reflects a released key, false otherwise" {
     var game = FullGame.init(testing.allocator);
     defer game.deinit();
 
-    FullInput.released_key = @intFromEnum(KeyboardKey.space);
+    FullInput.released_key = @backingInt(KeyboardKey.space);
     try testing.expect(game.isKeyReleased(.space));
     try testing.expect(!game.isKeyReleased(.a));
 }
@@ -146,7 +146,7 @@ test "isMouseButtonDown reflects a held button, false otherwise" {
     var game = FullGame.init(testing.allocator);
     defer game.deinit();
 
-    FullInput.down_button = @intFromEnum(MouseButton.left);
+    FullInput.down_button = @backingInt(MouseButton.left);
     try testing.expect(game.isMouseButtonDown(.left));
     try testing.expect(!game.isMouseButtonDown(.right));
 }
@@ -156,7 +156,7 @@ test "isMouseButtonPressed reflects a press-edge, false otherwise" {
     var game = FullGame.init(testing.allocator);
     defer game.deinit();
 
-    FullInput.pressed_button = @intFromEnum(MouseButton.right);
+    FullInput.pressed_button = @backingInt(MouseButton.right);
     try testing.expect(game.isMouseButtonPressed(.right));
     try testing.expect(!game.isMouseButtonPressed(.left));
 }
@@ -166,7 +166,7 @@ test "isMouseButtonReleased reflects a release-edge, false otherwise" {
     var game = FullGame.init(testing.allocator);
     defer game.deinit();
 
-    FullInput.released_button = @intFromEnum(MouseButton.middle);
+    FullInput.released_button = @backingInt(MouseButton.middle);
     try testing.expect(game.isMouseButtonReleased(.middle));
     try testing.expect(!game.isMouseButtonReleased(.left));
 }
@@ -188,7 +188,7 @@ test "isGamepadButtonDown reflects a held face button, false otherwise" {
     var game = FullGame.init(testing.allocator);
     defer game.deinit();
 
-    FullInput.gamepad_down = .{ .id = 0, .button = @intCast(@intFromEnum(GamepadButton.right_face_down)) };
+    FullInput.gamepad_down = .{ .id = 0, .button = @intCast(@backingInt(GamepadButton.right_face_down)) };
     try testing.expect(game.isGamepadButtonDown(0, .right_face_down));
     try testing.expect(!game.isGamepadButtonDown(0, .right_face_up));
     try testing.expect(!game.isGamepadButtonDown(1, .right_face_down));
@@ -199,7 +199,7 @@ test "isGamepadButtonPressed reflects a press-edge, false otherwise" {
     var game = FullGame.init(testing.allocator);
     defer game.deinit();
 
-    FullInput.gamepad_pressed = .{ .id = 0, .button = @intCast(@intFromEnum(GamepadButton.left_trigger_1)) };
+    FullInput.gamepad_pressed = .{ .id = 0, .button = @intCast(@backingInt(GamepadButton.left_trigger_1)) };
     try testing.expect(game.isGamepadButtonPressed(0, .left_trigger_1));
     try testing.expect(!game.isGamepadButtonPressed(0, .right_trigger_1));
 }
@@ -209,7 +209,7 @@ test "getGamepadAxisValue reflects a reported axis, 0 otherwise" {
     var game = FullGame.init(testing.allocator);
     defer game.deinit();
 
-    FullInput.gamepad_axis = .{ .id = 0, .axis = @intCast(@intFromEnum(GamepadAxis.left_x)), .value = 0.75 };
+    FullInput.gamepad_axis = .{ .id = 0, .axis = @intCast(@backingInt(GamepadAxis.left_x)), .value = 0.75 };
     try testing.expectApproxEqAbs(@as(f32, 0.75), game.getGamepadAxisValue(0, .left_x), 0.0001);
     try testing.expectApproxEqAbs(@as(f32, 0.0), game.getGamepadAxisValue(0, .left_y), 0.0001);
 }

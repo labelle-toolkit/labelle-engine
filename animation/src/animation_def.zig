@@ -162,7 +162,7 @@ fn validateOverrideFields(comptime T: type, comptime clip_name: []const u8, comp
 /// so `advanceState`/`advanceStateEvents` drop into either.
 fn clipIndexOf(state: anytype) u8 {
     const T = @TypeOf(state.clip);
-    return if (@typeInfo(T) == .@"enum") @intFromEnum(state.clip) else state.clip;
+    return if (@typeInfo(T) == .@"enum") @backingInt(state.clip) else state.clip;
 }
 
 /// Variant index of a duck-typed state — same enum-or-u8 coercion as
@@ -170,7 +170,7 @@ fn clipIndexOf(state: anytype) u8 {
 /// paths need the state's variant to pick the right beat/marker row.
 fn variantIndexOf(state: anytype) u8 {
     const T = @TypeOf(state.variant);
-    return if (@typeInfo(T) == .@"enum") @intFromEnum(state.variant) else state.variant;
+    return if (@typeInfo(T) == .@"enum") @backingInt(state.variant) else state.variant;
 }
 
 pub fn AnimationDef(comptime zon: anytype) type {
@@ -505,20 +505,20 @@ pub fn AnimationDef(comptime zon: anytype) type {
         /// for callers with no overrides (it equals `clipMetaFor(clip, v)`
         /// for every non-overriding variant).
         pub fn clipMeta(clip: Clip) ClipMeta {
-            return clip_meta_table[@intFromEnum(clip)];
+            return clip_meta_table[@backingInt(clip)];
         }
 
         /// Metadata for a clip AS SEEN BY a specific variant (#666) —
         /// the base patched by that variant's `.overrides`, if any.
         pub fn clipMetaFor(clip: Clip, variant: Variant) ClipMeta {
-            return clip_meta_2d[@intFromEnum(clip)][@intFromEnum(variant)];
+            return clip_meta_2d[@backingInt(clip)][@backingInt(variant)];
         }
 
         /// Look up the precomputed sprite name for a clip/variant/SLOT.
         /// `frame` is the slot index (0-based).
         pub fn spriteName(clip: Clip, variant: Variant, frame: u8) []const u8 {
             if (frame >= max_slots) return "";
-            return sprite_names[@intFromEnum(clip)][@intFromEnum(variant)][frame];
+            return sprite_names[@backingInt(clip)][@backingInt(variant)][frame];
         }
 
         /// The slot shown at a given beat of a clip AS SEEN BY a variant
@@ -526,8 +526,8 @@ pub fn AnimationDef(comptime zon: anytype) type {
         /// that variant's `beat_count` wrap via the caller's mod; this
         /// clamps defensively.
         pub fn slotForBeat(clip: Clip, variant: Variant, beat: u16) u8 {
-            const ci = @intFromEnum(clip);
-            const vi = @intFromEnum(variant);
+            const ci = @backingInt(clip);
+            const vi = @backingInt(variant);
             const bc = clip_meta_2d[ci][vi].beat_count;
             if (bc == 0) return 0;
             return beat_to_slot[ci][vi][beat % bc];
@@ -553,9 +553,9 @@ pub fn AnimationDef(comptime zon: anytype) type {
         /// through the save-time name manifest, then re-resolve by name).
         pub fn variantFromIndex(idx: usize) Variant {
             if (idx < variant_count) {
-                return @enumFromInt(idx);
+                return @fromBackingInt(@intCast(idx));
             }
-            return @enumFromInt(variant_count - 1);
+            return @fromBackingInt(@intCast(variant_count - 1));
         }
 
         /// Resolve a variant NAME to its `Variant`, or `null` when no
@@ -629,8 +629,8 @@ pub fn AnimationDef(comptime zon: anytype) type {
         /// if none (#670; per-variant since #684). Markers fire at a
         /// slot's FIRST beat only.
         pub fn markerAtBeat(clip: Clip, variant: Variant, beat: u16) []const u8 {
-            const cci = @intFromEnum(clip);
-            const vi = @intFromEnum(variant);
+            const cci = @backingInt(clip);
+            const vi = @backingInt(variant);
             const bc = clip_meta_2d[cci][vi].beat_count;
             if (bc == 0) return "";
             return marker_beats[cci][vi][beat % bc];

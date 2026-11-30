@@ -13,17 +13,17 @@ pub fn Mixin(comptime Game: type) type {
 
     return struct {
         pub fn isKeyDown(_: *Game, key: KeyboardKey) bool {
-            return Input.isKeyDown(@intCast(@intFromEnum(key)));
+            return Input.isKeyDown(@intCast(@backingInt(key)));
         }
 
         pub fn isKeyPressed(_: *Game, key: KeyboardKey) bool {
-            return Input.isKeyPressed(@intCast(@intFromEnum(key)));
+            return Input.isKeyPressed(@intCast(@backingInt(key)));
         }
 
         /// True on the frame `key` transitions from down to up.
         /// Returns false if the backend doesn't report key-release edges.
         pub fn isKeyReleased(_: *Game, key: KeyboardKey) bool {
-            return Input.isKeyReleased(@intCast(@intFromEnum(key)));
+            return Input.isKeyReleased(@intCast(@backingInt(key)));
         }
 
         pub fn getMouseX(_: *Game) f32 {
@@ -45,19 +45,19 @@ pub fn Mixin(comptime Game: type) type {
         /// True while `button` is held down this frame.
         /// Returns false if the backend doesn't report mouse-button state.
         pub fn isMouseButtonDown(_: *Game, button: MouseButton) bool {
-            return Input.isMouseButtonDown(@intCast(@intFromEnum(button)));
+            return Input.isMouseButtonDown(@intCast(@backingInt(button)));
         }
 
         /// True on the frame `button` transitions from up to down.
         /// Returns false if the backend doesn't report mouse-button edges.
         pub fn isMouseButtonPressed(_: *Game, button: MouseButton) bool {
-            return Input.isMouseButtonPressed(@intCast(@intFromEnum(button)));
+            return Input.isMouseButtonPressed(@intCast(@backingInt(button)));
         }
 
         /// True on the frame `button` transitions from down to up.
         /// Returns false if the backend doesn't report mouse-button edges.
         pub fn isMouseButtonReleased(_: *Game, button: MouseButton) bool {
-            return Input.isMouseButtonReleased(@intCast(@intFromEnum(button)));
+            return Input.isMouseButtonReleased(@intCast(@backingInt(button)));
         }
 
         // ── Gamepad ──────────────────────────────────────────────
@@ -71,20 +71,20 @@ pub fn Mixin(comptime Game: type) type {
         /// True while `button` on gamepad `id` is held down this frame.
         /// Returns false if the backend doesn't report gamepad state.
         pub fn isGamepadButtonDown(_: *Game, id: u32, button: GamepadButton) bool {
-            return Input.isGamepadButtonDown(id, @intCast(@intFromEnum(button)));
+            return Input.isGamepadButtonDown(id, @intCast(@backingInt(button)));
         }
 
         /// True on the frame `button` on gamepad `id` transitions from up to down.
         /// Returns false if the backend doesn't report gamepad button edges.
         pub fn isGamepadButtonPressed(_: *Game, id: u32, button: GamepadButton) bool {
-            return Input.isGamepadButtonPressed(id, @intCast(@intFromEnum(button)));
+            return Input.isGamepadButtonPressed(id, @intCast(@backingInt(button)));
         }
 
         /// Current value of `axis` on gamepad `id`. Sticks report -1..1,
         /// triggers report -1 (released) to 1 (fully pressed) on raylib.
         /// Returns 0 if the backend doesn't report gamepad axes.
         pub fn getGamepadAxisValue(_: *Game, id: u32, axis: GamepadAxis) f32 {
-            return Input.getGamepadAxisValue(id, @intCast(@intFromEnum(axis)));
+            return Input.getGamepadAxisValue(id, @intCast(@backingInt(axis)));
         }
 
         // ── Touch ────────────────────────────────────────────────

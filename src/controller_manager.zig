@@ -94,7 +94,7 @@ pub const ManagerEvent = union(enum) {
 /// Identity snapshot of a pooled / bound controller. COPY-only.
 pub const ControllerInfo = struct {
     controller_id: u32,
-    name: [core.gamepad.NAME_CAPACITY:0]u8 = [_:0]u8{0} ** core.gamepad.NAME_CAPACITY,
+    name: [core.gamepad.NAME_CAPACITY:0]u8 = @splat(0),
     name_len: u8 = 0,
     guid: ?[16]u8 = null,
     source_class: core.GamepadSourceClass = .unknown,
@@ -173,8 +173,8 @@ pub fn ControllerManager(comptime max_controllers: usize, comptime max_players: 
         pub const event_capacity = (max_controllers + max_players) * 2 + 8;
 
         config: Config = .{},
-        bindings: [max_players]Binding = [_]Binding{.{}} ** max_players,
-        pool: [max_controllers]PoolEntry = [_]PoolEntry{.{}} ** max_controllers,
+        bindings: [max_players]Binding = @splat(.{}),
+        pool: [max_controllers]PoolEntry = @splat(.{}),
 
         /// Ring of pending output events drained by the host. Sized to
         /// comfortably cover a frame's churn; surplus is dropped with a

@@ -57,7 +57,7 @@ pub fn nowNs() u64 {
         // (6 on Darwin, 1 on Linux/Android); 1 where `std.c` has none.
         const clk: c_int = if (@typeInfo(std.c.clockid_t) == .@"enum" and
             @hasField(std.c.clockid_t, "MONOTONIC"))
-            @intCast(@intFromEnum(std.c.clockid_t.MONOTONIC))
+            @intCast(@backingInt(std.c.clockid_t.MONOTONIC))
         else
             1;
         var ts: Timespec = .{ .sec = 0, .nsec = 0 };

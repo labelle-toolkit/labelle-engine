@@ -149,7 +149,7 @@ const SelfDestruct = struct {
 const Wide300 = blk: {
     @setEvalBranchQuota(1_000_000);
     var names: [300][:0]const u8 = undefined;
-    var attrs: [300]std.builtin.Type.StructField.Attributes = undefined;
+    var attrs: [300]std.lang.Type.Struct.FieldAttributes = undefined;
     for (&names, &attrs, 0..) |*n, *a, i| {
         n.* = std.fmt.comptimePrint("f{d}", .{i});
         a.* = .{ .default_value_ptr = &@as(f32, 0) };
@@ -164,9 +164,9 @@ const Wide300 = blk: {
 const LongName = @Struct(
     .auto,
     null,
-    &[_][:0]const u8{"x" ** 300},
+    &[_][:0]const u8{&@as([300:0]u8, @splat('x'))},
     &[_]type{f32},
-    &[_]std.builtin.Type.StructField.Attributes{.{ .default_value_ptr = &@as(f32, 0) }},
+    &[_]std.lang.Type.Struct.FieldAttributes{.{ .default_value_ptr = &@as(f32, 0) }},
 );
 
 const TestComponents = engine.ComponentRegistry(.{
@@ -1954,8 +1954,8 @@ test "input_key_down / input_key_pressed: reflect the backend, unknown codes rea
     defer game.deinit();
     contract.bind(&game);
 
-    const space: u32 = @intFromEnum(engine.KeyboardKey.space);
-    const enter: u32 = @intFromEnum(engine.KeyboardKey.enter);
+    const space: u32 = @backingInt(engine.KeyboardKey.space);
+    const enter: u32 = @backingInt(engine.KeyboardKey.enter);
 
     KeyInput.down_key = space;
     KeyInput.pressed_key = enter;

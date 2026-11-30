@@ -166,10 +166,10 @@ fn GfxTextRenderer(comptime Entity: type) type {
             _,
 
             pub fn from(id: u32) FontId {
-                return @enumFromInt(id);
+                return @fromBackingInt(@intCast(id));
             }
             pub fn toInt(self: FontId) u32 {
-                return @intFromEnum(self);
+                return @backingInt(self);
             }
         };
 
@@ -796,7 +796,7 @@ test "normalizeFontHandle: engine struct -> gfx enum target" {
     const id: engine.FontId = .{ .index = 12, .generation = 3 };
     const out = engine.normalizeFontHandle(E, id);
     try testing.expectEqual(E, @TypeOf(out));
-    try testing.expectEqual(id, engine.unpackFontId(@intFromEnum(out)));
+    try testing.expectEqual(id, engine.unpackFontId(@backingInt(out)));
 }
 
 test "normalizeFontHandle: engine struct target passes through untouched" {

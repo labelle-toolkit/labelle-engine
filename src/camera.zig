@@ -34,7 +34,7 @@ pub const tag_capacity: usize = 15;
 /// fit the gfx camera's inline buffer either).
 pub fn makeTag(comptime s: []const u8) [16:0]u8 {
     if (s.len > tag_capacity) @compileError("camera tag must be ≤ 15 bytes: '" ++ s ++ "'");
-    var b = [_:0]u8{0} ** 16;
+    var b: [16:0]u8 = @splat(0);
     @memcpy(b[0..s.len], s);
     return b;
 }

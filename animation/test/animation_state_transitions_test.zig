@@ -26,12 +26,12 @@ const trans_zon = .{
 };
 const Def = AnimationDef(trans_zon);
 
-const idle: u8 = @intFromEnum(Def.clips.idle);
-const walk: u8 = @intFromEnum(Def.clips.walk);
-const carry: u8 = @intFromEnum(Def.clips.carry);
-const enter_combat: u8 = @intFromEnum(Def.clips.enter_combat);
-const idle_combat: u8 = @intFromEnum(Def.clips.idle_combat);
-const exit_combat: u8 = @intFromEnum(Def.clips.exit_combat);
+const idle: u8 = @backingInt(Def.clips.idle);
+const walk: u8 = @backingInt(Def.clips.walk);
+const carry: u8 = @backingInt(Def.clips.carry);
+const enter_combat: u8 = @backingInt(Def.clips.enter_combat);
+const idle_combat: u8 = @backingInt(Def.clips.idle_combat);
+const exit_combat: u8 = @backingInt(Def.clips.exit_combat);
 
 // ── SwitchMode.sync ───────────────────────────────────────
 

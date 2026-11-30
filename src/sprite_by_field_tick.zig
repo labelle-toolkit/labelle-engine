@@ -87,7 +87,7 @@ fn readFieldAsI32(comptime T: type, comp: *const T, field_name: []const u8) ?i32
                 // intended graceful-fail path — the prefab just doesn't
                 // have an entry for that value.
                 .int => std.math.cast(i32, raw),
-                .@"enum" => std.math.cast(i32, @intFromEnum(raw)),
+                .@"enum" => std.math.cast(i32, @backingInt(raw)),
                 else => null,
             };
         }

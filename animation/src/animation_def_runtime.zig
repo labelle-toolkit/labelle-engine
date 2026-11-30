@@ -697,7 +697,7 @@ pub fn refreshState(state: anytype, def: *const RuntimeAnimationDef) void {
 fn rawIndex(v: anytype) u8 {
     return switch (@typeInfo(@TypeOf(v))) {
         .int => @intCast(v),
-        .@"enum" => @intCast(@intFromEnum(v)),
+        .@"enum" => @intCast(@backingInt(v)),
         else => @compileError("animation clip/variant fields must be u8 or enum, got " ++
             @typeName(@TypeOf(v))),
     };
@@ -710,7 +710,7 @@ fn setIndex(ptr: anytype, idx: u8) void {
     const T = @typeInfo(@TypeOf(ptr)).pointer.child;
     ptr.* = switch (@typeInfo(T)) {
         .int => idx,
-        .@"enum" => @enumFromInt(idx),
+        .@"enum" => @fromBackingInt(@intCast(idx)),
         else => unreachable, // rawIndex already rejected other types
     };
 }

@@ -1200,7 +1200,7 @@ pub fn GameConfigWithYAxis(
 
         // Debug-only: tombstone ring buffer (#420)
         tombstones: if (is_debug) [tombstone_size]?TombstoneEntry else void =
-            if (is_debug) [_]?TombstoneEntry{null} ** tombstone_size else {},
+            if (is_debug) @splat(null) else {},
         tombstone_cursor: if (is_debug) usize else void =
             if (is_debug) 0 else {},
 

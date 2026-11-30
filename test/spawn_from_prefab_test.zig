@@ -246,7 +246,7 @@ test "spawnFromPrefab: #844 root with ONLY children spawns with its children" {
     //    with THIS root, and carries its component. Phase 1b matches
     //    saved children to respawned ones by `local_path`, so those
     //    paths are the save/load contract, not a detail.
-    var found = [_]bool{false} ** 4;
+    var found: [4]bool = @splat(false);
     var tagged: usize = 0;
 
     var view = fixture.game.ecs_backend.view(.{PrefabChild}, .{});

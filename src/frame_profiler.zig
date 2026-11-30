@@ -28,7 +28,7 @@ pub const FrameProfiler = struct {
 
     /// Ring of recent frame times in **seconds**. Newest write is at
     /// `(index - 1) % window_size`.
-    frame_times: [window_size]f32 = [_]f32{0} ** window_size,
+    frame_times: [window_size]f32 = @splat(0),
     /// Next write slot in the ring.
     index: usize = 0,
     /// Valid samples in the ring, saturating at `window_size`.
