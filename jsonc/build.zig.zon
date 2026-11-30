@@ -5,8 +5,8 @@
     .minimum_zig_version = "0.17.1",
     .dependencies = .{
         .zspec = .{
-            .url = "https://github.com/apotema/zspec/archive/v0.8.0.tar.gz",
-            .hash = "zspec-0.8.0-jaKLbSK-AwD6myJjkg3OfGAKJyj5iaFzFfVu-pcUsUn1",
+            .url = "https://github.com/apotema/zspec/archive/v0.10.0.tar.gz",
+            .hash = "zspec-0.10.0-jaKLbbQlBABK3_qQJn5tDMF0wbJmepYdXFQug35tOur4",
         },
     },
     .paths = .{

@@ -50,8 +50,8 @@
             // instead of `.unlocked`. macOS/Windows happened to mask the
             // bug (different memory-init paths); the x86_64-linux runner
             // hit it deterministically. Closes #583.
-            .url = "https://github.com/apotema/zspec/archive/v0.9.2.tar.gz",
-            .hash = "zspec-0.9.1-jaKLbXgMBACFwbNjflhbMyP113leoYjboxn-1UOP-FGw",
+            .url = "https://github.com/apotema/zspec/archive/v0.10.0.tar.gz",
+            .hash = "zspec-0.10.0-jaKLbbQlBABK3_qQJn5tDMF0wbJmepYdXFQug35tOur4",
             .lazy = true,
         },
         // TEST-ONLY, lazy. The engine module itself takes NO labelle-gfx
