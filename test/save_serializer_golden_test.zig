@@ -56,7 +56,7 @@ const Stats = struct {
     home: ?u64 = null,
     bonus: ?f32 = null,
     offset: struct { dx: i8 = 0, dy: i8 = 0 } = .{},
-    traits: std.EnumSet(Trait) = .initEmpty(),
+    traits: std.EnumSet(Trait) = .empty,
 };
 
 const Container = struct {

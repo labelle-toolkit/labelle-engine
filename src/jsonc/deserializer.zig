@@ -208,7 +208,7 @@ pub fn deserialize(comptime T: type, value: Value, allocator: std.mem.Allocator)
     }
 
     // EnumSet-like types
-    if (info == .@"struct" and @hasDecl(T, "initEmpty") and @hasDecl(T, "insert")) {
+    if (info == .@"struct" and comptime isEnumSetLike(T)) {
         return deserializeEnumSet(T, value);
     }
 
@@ -318,9 +318,19 @@ fn deserializeTaggedUnion(comptime T: type, value: Value, allocator: std.mem.All
 /// struct's `default_value_ptr` fallback fire, or — if the field is
 /// required — fails the load with a diagnostic at scene-load time.
 /// See issue #497.
+/// `std.EnumSet`-shaped: an empty value, a `Key` enum and `insert(key)`.
+/// Zig 0.17 renamed `EnumSet.initEmpty()` to the `EnumSet.empty` decl; a
+/// project type that still spells it `initEmpty()` keeps working. `Key` is
+/// required so that unrelated std containers that also have `empty` and
+/// `insert` (e.g. `ArrayList`) are not mistaken for a set.
+fn isEnumSetLike(comptime T: type) bool {
+    return @hasDecl(T, "insert") and @hasDecl(T, "Key") and
+        (@hasDecl(T, "empty") or @hasDecl(T, "initEmpty"));
+}
+
 fn deserializeEnumSet(comptime T: type, value: Value) ?T {
     const obj = value.asObject() orelse return null;
-    var set = T.initEmpty();
+    var set: T = if (@hasDecl(T, "empty")) T.empty else T.initEmpty();
     for (obj.entries) |entry| {
         const is_true = entry.value.asBool() orelse return null;
         const key = std.meta.stringToEnum(T.Key, entry.key) orelse return null;

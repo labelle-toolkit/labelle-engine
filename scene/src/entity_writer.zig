@@ -558,9 +558,14 @@ pub fn EntityWriter(
                             };
                             if (all_defaults) return result;
                         }
-                        // EnumSet-like types: has initEmpty() + insert(), source has bool fields
-                        if (@hasDecl(T, "initEmpty") and @hasDecl(T, "insert")) {
-                            var set = T.initEmpty();
+                        // EnumSet-like types: an empty value + `Key` + insert(), source
+                        // has bool fields. Zig 0.17 renamed `EnumSet.initEmpty()` to the
+                        // `EnumSet.empty` decl; `initEmpty()` is still honoured for
+                        // project types that keep the old spelling.
+                        if (@hasDecl(T, "insert") and @hasDecl(T, "Key") and
+                            (@hasDecl(T, "empty") or @hasDecl(T, "initEmpty")))
+                        {
+                            var set: T = if (@hasDecl(T, "empty")) T.empty else T.initEmpty();
                             inline for (@typeInfo(Src).@"struct".field_names) |sf_name| {
                                 if (@field(zon_val, sf_name) == true) {
                                     set.insert(@field(T.Key, sf_name));
@@ -570,6 +575,8 @@ pub fn EntityWriter(
                         }
                         if (@hasDecl(T, "initEmpty")) {
                             return T.initEmpty();
+                        } else if (@hasDecl(T, "empty") and @TypeOf(@field(T, "empty")) == T) {
+                            return T.empty;
                         } else if (@hasDecl(T, "init")) {
                             return T.init();
                         } else {
