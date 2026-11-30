@@ -33,7 +33,7 @@ pub const FrameRange = struct {
         const frames = try arena.alloc([]const u8, @intCast(count64));
         for (frames, 0..) |*frame, i| {
             var buf: [10]u8 = undefined;
-            const number = try std.fmt.bufPrint(&buf, "{d}", .{self.from + @as(u32, @intCast(i))});
+            const number = try std.mem.print(&buf, "{d}", .{self.from + @as(u32, @intCast(i))});
             const padded = @max(width, number.len);
             const size = try std.math.add(usize, try std.math.add(usize, prefix.len, padded), suffix.len);
             const key = try arena.alloc(u8, size);

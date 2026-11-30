@@ -151,7 +151,7 @@ fn boot(tmp_dir: *std.testing.TmpDir) !Fixture {
 
     var buf: [std.fs.max_path_bytes]u8 = undefined;
     const _len = try tmp_dir.dir.realPath(std.testing.io, &buf); const dir_path = buf[0.._len];
-    const prefab_dir = try std.fmt.allocPrint(testing.allocator, "{s}/prefabs", .{dir_path});
+    const prefab_dir = try testing.allocator.print("{s}/prefabs", .{dir_path});
     errdefer testing.allocator.free(prefab_dir);
 
     var game = TestGame.init(testing.allocator);
@@ -267,7 +267,7 @@ test "walkthrough: prefab + animation + save/load round-trips end-to-end" {
     // `"Sprite"` on each child. `SpriteAnimation` / `SpriteByField`
     // are `.transient` — they don't appear in the save file at all,
     // they come back via the Phase 1 prefab respawn.
-    const save_path = try std.fmt.allocPrint(testing.allocator, "{s}/save.json", .{fixture.prefab_dir});
+    const save_path = try testing.allocator.print("{s}/save.json", .{fixture.prefab_dir});
     defer testing.allocator.free(save_path);
     defer std.Io.Dir.cwd().deleteFile(std.testing.io, save_path) catch {};
 

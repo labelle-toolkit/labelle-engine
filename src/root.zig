@@ -574,7 +574,7 @@ pub const Events = struct {
     /// - `type_hint` — best-guess vendor family for glyph/prompt choice.
     pub const gamepad_connected = struct {
         id: u32,
-        name: [core.gamepad.NAME_CAPACITY:0]u8 = [_:0]u8{0} ** core.gamepad.NAME_CAPACITY,
+        name: [core.gamepad.NAME_CAPACITY:0]u8 = @splat(0),
         name_len: u8 = 0,
         guid: ?[16]u8 = null,
         source_class: core.GamepadSourceClass = .unknown,
@@ -615,7 +615,7 @@ pub const Events = struct {
     /// name via `nameSlice()`).
     pub const controller_available = struct {
         controller_id: u32,
-        name: [core.gamepad.NAME_CAPACITY:0]u8 = [_:0]u8{0} ** core.gamepad.NAME_CAPACITY,
+        name: [core.gamepad.NAME_CAPACITY:0]u8 = @splat(0),
         name_len: u8 = 0,
         guid: ?[16]u8 = null,
         source_class: core.GamepadSourceClass = .unknown,

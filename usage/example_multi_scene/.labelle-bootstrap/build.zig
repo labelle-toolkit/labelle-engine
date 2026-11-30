@@ -17,9 +17,7 @@ pub fn build(b: *std.Build) void {
     run_generator.setCwd(b.path(".."));  // Run in project directory
 
     // Pass through any arguments
-    if (b.args) |args| {
-        run_generator.addArgs(args);
-    }
+    run_generator.addPassthruArgs();
 
     const run_step = b.step("run", "Run the generator");
     run_step.dependOn(&run_generator.step);

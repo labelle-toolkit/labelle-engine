@@ -155,7 +155,7 @@ test "setSpriteFrame: swaps the frame's source_rect, texture and name" {
 
     const sprite = game.getComponent(entity, Sprite).?;
     try testing.expectEqualStrings("walk_0002.png", sprite.sprite_name);
-    try testing.expectEqual(@as(FrameTextureId, @enumFromInt(7)), sprite.texture);
+    try testing.expectEqual(@as(FrameTextureId, @fromBackingInt(@intCast(7))), sprite.texture);
 
     // The whole point: `source_rect` tracks the NEW frame, not the old one.
     const rect = sprite.source_rect.?;
@@ -213,7 +213,7 @@ test "setSpriteFrame: unknown name leaves geometry alone and does not mark dirty
     // Geometry untouched — a failed resolve must never blank the sprite.
     try testing.expectEqual(rect_before.x, sprite.source_rect.?.x);
     try testing.expectEqual(rect_before.width, sprite.source_rect.?.width);
-    try testing.expectEqual(@as(FrameTextureId, @enumFromInt(7)), sprite.texture);
+    try testing.expectEqual(@as(FrameTextureId, @fromBackingInt(@intCast(7))), sprite.texture);
     try testing.expectEqual(dirty_before, game.renderer.visual_dirty_count);
     // ...but the NAME is stamped, so `resolveAtlasSprites` resolves it on a
     // later frame if the atlas that owns it is still loading.

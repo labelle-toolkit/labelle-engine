@@ -2,7 +2,7 @@
     .fingerprint = 0xb052c0adfb7832ac,
     .name = .audio_backend,
     .version = "0.1.0",
-    .minimum_zig_version = "0.15.2",
+    .minimum_zig_version = "0.17.1",
     .dependencies = .{},
     .paths = .{
         "build.zig",

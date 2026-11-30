@@ -70,16 +70,16 @@ fn setupFixture(
 ) !TestFixture {
     try tmp_dir.dir.createDir(std.testing.io, "prefabs", .default_dir);
 
-    inline for (std.meta.fields(@TypeOf(prefab_files))) |field| {
-        const path = try std.fmt.allocPrint(testing.allocator, "prefabs/{s}.jsonc", .{field.name});
+    inline for (@typeInfo(@TypeOf(prefab_files)).@"struct".field_names) |field_name| {
+        const path = try testing.allocator.print("prefabs/{s}.jsonc", .{field_name});
         defer testing.allocator.free(path);
-        try tmp_dir.dir.writeFile(std.testing.io, .{ .sub_path = path, .data = @field(prefab_files, field.name) });
+        try tmp_dir.dir.writeFile(std.testing.io, .{ .sub_path = path, .data = @field(prefab_files, field_name) });
     }
 
     var buf: [std.fs.max_path_bytes]u8 = undefined;
     const _len = try tmp_dir.dir.realPath(std.testing.io, &buf);
     const dir_path = buf[0.._len];
-    const prefab_dir = try std.fmt.allocPrint(testing.allocator, "{s}/prefabs", .{dir_path});
+    const prefab_dir = try testing.allocator.print("{s}/prefabs", .{dir_path});
     errdefer testing.allocator.free(prefab_dir);
 
     var game = TestGame.init(testing.allocator);
@@ -273,7 +273,7 @@ test "two-phase load: scene-loaded prefab with children round-trips end-to-end" 
     var buf: [std.fs.max_path_bytes]u8 = undefined;
     const _len = try tmp_dir.dir.realPath(std.testing.io, &buf);
     const dir_path = buf[0.._len];
-    const prefab_dir = try std.fmt.allocPrint(testing.allocator, "{s}/prefabs", .{dir_path});
+    const prefab_dir = try testing.allocator.print("{s}/prefabs", .{dir_path});
     defer testing.allocator.free(prefab_dir);
 
     var game = TestGame.init(testing.allocator);
@@ -438,7 +438,7 @@ test "two-phase load: nested prefab doesn't duplicate into a ghost root" {
     var buf: [std.fs.max_path_bytes]u8 = undefined;
     const _len = try tmp_dir.dir.realPath(std.testing.io, &buf);
     const dir_path = buf[0.._len];
-    const prefab_dir = try std.fmt.allocPrint(testing.allocator, "{s}/prefabs", .{dir_path});
+    const prefab_dir = try testing.allocator.print("{s}/prefabs", .{dir_path});
     defer testing.allocator.free(prefab_dir);
 
     var game = TestGame.init(testing.allocator);
@@ -514,7 +514,7 @@ test "save: entities with only PrefabInstance are collected (no game-owned savea
     const spawned = fixture.game.spawnFromPrefab("pure_visual", .{ .x = 0, .y = 0 }).?;
     try testing.expect(fixture.game.ecs_backend.hasComponent(spawned, PrefabInstance));
 
-    const save_path = try std.fmt.allocPrint(testing.allocator, "{s}/pure_visual.json", .{fixture.prefab_dir});
+    const save_path = try testing.allocator.print("{s}/pure_visual.json", .{fixture.prefab_dir});
     defer testing.allocator.free(save_path);
     defer std.Io.Dir.cwd().deleteFile(std.testing.io, save_path) catch {};
     try fixture.game.saveGameState(save_path);
@@ -816,7 +816,7 @@ fn runLocalPathSeparatorCase(
     try testing.expect(std.mem.indexOf(u8, contents, needle) != null);
 
     if (rewrite_to) |bad_path| {
-        const replacement = try std.fmt.allocPrint(testing.allocator, "\"{s}\"", .{bad_path});
+        const replacement = try testing.allocator.print("\"{s}\"", .{bad_path});
         defer testing.allocator.free(replacement);
         const rewritten = try std.mem.replaceOwned(u8, testing.allocator, contents, needle, replacement);
         defer testing.allocator.free(rewritten);

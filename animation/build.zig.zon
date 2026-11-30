@@ -2,7 +2,7 @@
     .fingerprint = 0x8d5284dc744277a8,
     .name = .animation,
     .version = "0.2.0",
-    .minimum_zig_version = "0.16.0",
+    .minimum_zig_version = "0.17.1",
     .dependencies = .{
         .jsonc = .{ .path = "../jsonc" },
         .labelle_core = .{ .path = "../../labelle-core" },

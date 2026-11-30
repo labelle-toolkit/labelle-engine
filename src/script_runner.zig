@@ -46,13 +46,13 @@ pub fn ScriptRunner(
         /// scripts and the game stopped compiling with an error pointing
         /// in here, not at the script that was added (#935). Scaled with
         /// the script count so no fixed number becomes the next limit.
-        const walk_quota: u32 = 1000 + @typeInfo(AllScripts).@"struct".decls.len * 200;
+        const walk_quota: u32 = 1000 + @typeInfo(AllScripts).@"struct".decl_names.len * 200;
 
         pub const script_count: usize = blk: {
             @setEvalBranchQuota(walk_quota);
             var count: usize = 0;
-            for (@typeInfo(AllScripts).@"struct".decls) |d| {
-                const mod = @field(AllScripts, d.name);
+            for (@typeInfo(AllScripts).@"struct".decl_names) |d_name| {
+                const mod = @field(AllScripts, d_name);
                 if (isGameScript(mod)) count += 1;
             }
             break :blk count;
@@ -73,10 +73,10 @@ pub fn ScriptRunner(
                 @setEvalBranchQuota(walk_quota);
                 var entries: [script_count]ProfileEntry = undefined;
                 var idx: usize = 0;
-                for (@typeInfo(AllScripts).@"struct".decls) |d| {
-                    const mod = @field(AllScripts, d.name);
+                for (@typeInfo(AllScripts).@"struct".decl_names) |d_name| {
+                    const mod = @field(AllScripts, d_name);
                     if (isGameScript(mod)) {
-                        entries[idx] = .{ .name = d.name };
+                        entries[idx] = .{ .name = d_name };
                         idx += 1;
                     }
                 }
@@ -89,16 +89,16 @@ pub fn ScriptRunner(
 
         fn buildStatesType() type {
             @setEvalBranchQuota(walk_quota);
-            const decls = @typeInfo(AllScripts).@"struct".decls;
+            const decls = @typeInfo(AllScripts).@"struct".decl_names;
             var names: [decls.len][]const u8 = undefined;
             var types: [decls.len]type = undefined;
-            var attrs: [decls.len]std.builtin.Type.StructField.Attributes = undefined;
+            var attrs: [decls.len]std.lang.Type.Struct.FieldAttributes = undefined;
             var count: usize = 0;
-            for (decls) |d| {
-                const mod = @field(AllScripts, d.name);
+            for (decls) |d_name| {
+                const mod = @field(AllScripts, d_name);
                 if (comptime isGameScript(mod) and hasStateDecl(mod)) {
                     const ST = resolveState(mod);
-                    names[count] = d.name;
+                    names[count] = d_name;
                     types[count] = ST;
                     attrs[count] = .{
                         .default_value_ptr = null,
@@ -151,15 +151,15 @@ pub fn ScriptRunner(
                 .ctx = .{},
                 .allocator = allocator,
             };
-            const decls = @typeInfo(AllScripts).@"struct".decls;
-            inline for (decls) |d| {
-                const mod = @field(AllScripts, d.name);
+            const decls = @typeInfo(AllScripts).@"struct".decl_names;
+            inline for (decls) |d_name| {
+                const mod = @field(AllScripts, d_name);
                 if (comptime isGameScript(mod) and hasStateDecl(mod)) {
                     const ST = resolveState(mod);
                     if (comptime @hasDecl(ST, "init")) {
-                        @field(self.states, d.name) = ST.init(allocator, ecs_backend);
+                        @field(self.states, d_name) = ST.init(allocator, ecs_backend);
                     } else {
-                        @field(self.states, d.name) = .{};
+                        @field(self.states, d_name) = .{};
                     }
                 }
             }
@@ -168,13 +168,13 @@ pub fn ScriptRunner(
 
         pub fn deinit(self: *Self) void {
             @setEvalBranchQuota(walk_quota);
-            const decls = @typeInfo(AllScripts).@"struct".decls;
-            inline for (decls) |d| {
-                const mod = @field(AllScripts, d.name);
+            const decls = @typeInfo(AllScripts).@"struct".decl_names;
+            inline for (decls) |d_name| {
+                const mod = @field(AllScripts, d_name);
                 if (comptime isGameScript(mod) and hasStateDecl(mod)) {
                     const ST = resolveState(mod);
                     if (comptime @hasDecl(ST, "deinit")) {
-                        (&@field(self.states, d.name)).deinit();
+                        (&@field(self.states, d_name)).deinit();
                     }
                 }
             }
@@ -189,10 +189,10 @@ pub fn ScriptRunner(
         /// loading or the first tick.
         pub fn setup(self: *Self, game: anytype) void {
             @setEvalBranchQuota(walk_quota);
-            const decls = @typeInfo(AllScripts).@"struct".decls;
+            const decls = @typeInfo(AllScripts).@"struct".decl_names;
             comptime var profile_idx: usize = 0;
-            inline for (decls) |d| {
-                const mod = @field(AllScripts, d.name);
+            inline for (decls) |d_name| {
+                const mod = @field(AllScripts, d_name);
                 if (comptime isGameScript(mod)) {
                     if (comptime isFnDecl(mod, "setup")) {
                         // Setup is timed unconditionally (not gated on
@@ -201,7 +201,7 @@ pub fn ScriptRunner(
                         // capture — and two clock reads per script, once,
                         // is free. Lets the inspector show boot cost.
                         const t0 = profiler.nowNs();
-                        dispatchCall(mod.setup, game, self, d.name);
+                        dispatchCall(mod.setup, game, self, d_name);
                         self.profile[profile_idx].setup.record(profiler.nowNs() - t0);
                     }
                     profile_idx += 1;
@@ -212,21 +212,21 @@ pub fn ScriptRunner(
         pub fn tick(self: *Self, game: anytype, dt: f32) void {
             @setEvalBranchQuota(walk_quota);
             const current_state = getGameState(game);
-            const decls = @typeInfo(AllScripts).@"struct".decls;
+            const decls = @typeInfo(AllScripts).@"struct".decl_names;
             // Read the runtime profiling flag once per frame (cached env).
             const rec = profiler.recording();
             comptime var profile_idx: usize = 0;
-            inline for (decls) |d| {
-                const mod = @field(AllScripts, d.name);
+            inline for (decls) |d_name| {
+                const mod = @field(AllScripts, d_name);
                 if (comptime isGameScript(mod)) {
                     if (comptime isFnDecl(mod, "tick")) {
                         if (isStateAllowedCached(mod, current_state)) {
                             if (rec) {
                                 const t0 = profiler.nowNs();
-                                dispatchTickCall(mod.tick, game, self, d.name, dt);
+                                dispatchTickCall(mod.tick, game, self, d_name, dt);
                                 self.profile[profile_idx].tick.record(profiler.nowNs() - t0);
                             } else {
-                                dispatchTickCall(mod.tick, game, self, d.name, dt);
+                                dispatchTickCall(mod.tick, game, self, d_name, dt);
                             }
                         }
                     }
@@ -258,20 +258,20 @@ pub fn ScriptRunner(
         pub fn drawGui(self: *Self, game: anytype) void {
             @setEvalBranchQuota(walk_quota);
             const current_state = getGameState(game);
-            const decls = @typeInfo(AllScripts).@"struct".decls;
+            const decls = @typeInfo(AllScripts).@"struct".decl_names;
             const rec = profiler.recording();
             comptime var profile_idx: usize = 0;
-            inline for (decls) |d| {
-                const mod = @field(AllScripts, d.name);
+            inline for (decls) |d_name| {
+                const mod = @field(AllScripts, d_name);
                 if (comptime isGameScript(mod)) {
                     if (comptime isFnDecl(mod, "drawGui")) {
                         if (isStateAllowedCached(mod, current_state)) {
                             if (rec) {
                                 const t0 = profiler.nowNs();
-                                dispatchCall(mod.drawGui, game, self, d.name);
+                                dispatchCall(mod.drawGui, game, self, d_name);
                                 self.profile[profile_idx].draw_gui.record(profiler.nowNs() - t0);
                             } else {
-                                dispatchCall(mod.drawGui, game, self, d.name);
+                                dispatchCall(mod.drawGui, game, self, d_name);
                             }
                         }
                     }
@@ -316,7 +316,7 @@ pub fn ScriptRunner(
             self: *Self,
             comptime name: []const u8,
         ) void {
-            const n = comptime @typeInfo(@TypeOf(func)).@"fn".params.len;
+            const n = comptime @typeInfo(@TypeOf(func)).@"fn".param_types.len;
             if (n == 3) {
                 func(game, &@field(self.states, name), &self.ctx);
             } else if (n == 2) {
@@ -339,7 +339,7 @@ pub fn ScriptRunner(
             comptime name: []const u8,
             dt: f32,
         ) void {
-            const n = comptime @typeInfo(@TypeOf(func)).@"fn".params.len;
+            const n = comptime @typeInfo(@TypeOf(func)).@"fn".param_types.len;
             if (n == 4) {
                 func(game, &@field(self.states, name), &self.ctx, dt);
             } else if (n == 3) {

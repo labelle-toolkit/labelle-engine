@@ -12,14 +12,13 @@ pub const ViewDef = struct {
 
 fn convertElements(comptime zon_elements: anytype) []const types.GuiElement {
     const ElementsType = @TypeOf(zon_elements);
-    const fields = std.meta.fields(ElementsType);
 
-    if (fields.len == 0) return &.{};
+    if (@typeInfo(ElementsType).@"struct".field_names.len == 0) return &.{};
 
     comptime {
-        var result: [fields.len]types.GuiElement = undefined;
-        for (fields, 0..) |field, i| {
-            const element = @field(zon_elements, field.name);
+        var result: [@typeInfo(ElementsType).@"struct".field_names.len]types.GuiElement = undefined;
+        for (@typeInfo(ElementsType).@"struct".field_names, 0..) |field_name, i| {
+            const element = @field(zon_elements, field_name);
             result[i] = convertElement(element);
         }
         const final = result;
@@ -170,10 +169,9 @@ pub fn ViewRegistry(comptime view_map: anytype) type {
 
         pub fn names() []const []const u8 {
             const result = comptime blk: {
-                const fields = std.meta.fields(@TypeOf(view_map));
-                var arr: [fields.len][]const u8 = undefined;
-                for (fields, 0..) |field, i| {
-                    arr[i] = field.name;
+                var arr: [@typeInfo(@TypeOf(view_map)).@"struct".field_names.len][]const u8 = undefined;
+                for (@typeInfo(@TypeOf(view_map)).@"struct".field_names, 0..) |field_name, i| {
+                    arr[i] = field_name;
                 }
                 break :blk arr;
             };
@@ -181,7 +179,7 @@ pub fn ViewRegistry(comptime view_map: anytype) type {
         }
 
         pub fn count() comptime_int {
-            return std.meta.fields(@TypeOf(view_map)).len;
+            return @typeInfo(@TypeOf(view_map)).@"struct".field_names.len;
         }
     };
 }

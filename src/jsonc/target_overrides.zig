@@ -288,7 +288,7 @@ fn carriesNonNull(obj: ?Value.Object, key: []const u8) bool {
 /// failure mode this feature exists to kill.
 pub fn warnPrefabRootTarget(log: anytype, prefab_name: []const u8, key: []const u8) void {
     var buf: [256]u8 = undefined;
-    const dedup = std.fmt.bufPrint(&buf, "prefab-root-target:{s}:{s}", .{ prefab_name, key }) catch return;
+    const dedup = std.mem.print(&buf, "prefab-root-target:{s}:{s}", .{ prefab_name, key }) catch return;
     uf.warnOnceKey(log, dedup, "[target-override] prefab '{s}' declares \"{s}\" on its ROOT — `@` targets belong on a reference's overrides, not a prefab root; skipped (#801).", .{ prefab_name, key });
 }
 
@@ -321,7 +321,7 @@ pub fn warnNoopRemoval(
         }
     }
     var buf: [256]u8 = undefined;
-    const dedup = std.fmt.bufPrint(&buf, "noop-removal:{s}", .{key}) catch return;
+    const dedup = std.mem.print(&buf, "noop-removal:{s}", .{key}) catch return;
     uf.warnOnceKey(log, dedup, "[SceneLoader] removal \"{s}\": null matches nothing — neither the prefab nor the entity carries that component, so the removal is a NO-OP. Check the spelling (#803).", .{key});
 }
 

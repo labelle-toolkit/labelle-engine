@@ -282,7 +282,7 @@ pub fn Mixin(comptime Game: type) type {
                     errdefer self.allocator.free(copy);
                     _ = try self.assets.acquire(key);
                     pin.* = copy;
-                    return @enumFromInt(id);
+                    return @fromBackingInt(@intCast(id));
                 },
             }
         }

@@ -330,7 +330,7 @@ const Scan = struct {
                 self.dirty[i] = true;
                 return; // a platform in the name keeps the entry on its own
             }
-            const msg = try std.fmt.allocPrint(self.gpa, "src/{s}: '{s}' in path {s}", .{ path, word, finding_note });
+            const msg = try self.gpa.print("src/{s}: '{s}' in path {s}", .{ path, word, finding_note });
             try self.offenders.append(self.gpa, msg);
         }
         var line_no: usize = 0;
@@ -343,7 +343,7 @@ const Scan = struct {
                     self.dirty[i] = true;
                     return; // one hit keeps the entry; no need to read on
                 }
-                const msg = try std.fmt.allocPrint(self.gpa, "src/{s}:{d}: '{s}' {s}", .{ path, line_no, word, finding_note });
+                const msg = try self.gpa.print("src/{s}:{d}: '{s}' {s}", .{ path, line_no, word, finding_note });
                 try self.offenders.append(self.gpa, msg);
             }
         }
@@ -351,9 +351,9 @@ const Scan = struct {
 
     /// A symlink the guard cannot scan: always a finding, allowlist or not.
     fn linkFinding(self: *Scan, path: []const u8, comptime fmt: []const u8, args: anytype) !void {
-        const what = try std.fmt.allocPrint(self.gpa, fmt, args);
+        const what = try self.gpa.print(fmt, args);
         defer self.gpa.free(what);
-        const msg = try std.fmt.allocPrint(self.gpa, "src/{s}: {s} {s}", .{ path, what, finding_note });
+        const msg = try self.gpa.print("src/{s}: {s} {s}", .{ path, what, finding_note });
         try self.offenders.append(self.gpa, msg);
     }
 
@@ -493,7 +493,7 @@ test "host OS names never flag" {
         var upper: [8]u8 = undefined;
         try std.testing.expectEqual(@as(?[]const u8, null), classify(std.ascii.upperString(upper[0..w.len], w)));
     }
-    var t: Tokenizer = .{ .text = "builtin.os.tag == .macos or .windows or .linux; darwin; win32" };
+    var t: Tokenizer = .{ .text = "builtin.target.os.tag == .macos or .windows or .linux; darwin; win32" };
     try std.testing.expectEqual(@as(?[]const u8, null), t.next());
 }
 
@@ -666,7 +666,7 @@ test "a name that spans CamelCase pieces flags (UIKitView), benign joins do not"
 }
 
 test "source symlinks are path-checked and followed inside the repository" {
-    if (@import("builtin").os.tag == .windows) return error.SkipZigTest; // symlinks need privileges there
+    if (@import("builtin").target.os.tag == .windows) return error.SkipZigTest; // symlinks need privileges there
     const io = std.testing.io;
     const gpa = std.testing.allocator;
     var tmp = std.testing.tmpDir(.{});

@@ -22,7 +22,7 @@ pub const Files = struct {
     pub const isStaleStaging = stagingIsStale;
 
     pub fn init(io: std.Io, absolute_directory: []const u8) storage.Error!Files {
-        const platform: storage.dataRoot.Platform = if (@import("builtin").os.tag == .windows) .windows else .linux;
+        const platform: storage.dataRoot.Platform = if (@import("builtin").target.os.tag == .windows) .windows else .linux;
         if (!storage.dataRoot.isAbsolute(platform, absolute_directory)) return error.Unavailable;
         return .{ .io = io, .directory = absolute_directory };
     }
@@ -153,7 +153,7 @@ pub const Files = struct {
 /// fstat has proven the key is a regular file. Windows has no FIFOs in the
 /// file namespace and keeps the portable open.
 fn openKey(io: std.Io, dir: std.Io.Dir, name: []const u8) !std.Io.File {
-    const os = @import("builtin").os.tag;
+    const os = @import("builtin").target.os.tag;
     if (os == .windows or os == .wasi) {
         var file = try dir.openFile(io, name, .{ .follow_symlinks = false, .allow_directory = false });
         errdefer file.close(io);

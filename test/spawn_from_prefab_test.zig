@@ -43,14 +43,14 @@ fn bootGameWithPrefab(
 ) !TestFixture {
     try tmp_dir.dir.createDir(std.testing.io, "prefabs", .default_dir);
 
-    const prefab_sub = try std.fmt.allocPrint(testing.allocator, "prefabs/{s}.jsonc", .{prefab_name});
+    const prefab_sub = try testing.allocator.print("prefabs/{s}.jsonc", .{prefab_name});
     defer testing.allocator.free(prefab_sub);
     try tmp_dir.dir.writeFile(std.testing.io, .{ .sub_path = prefab_sub, .data = prefab_source });
 
     var buf: [std.fs.max_path_bytes]u8 = undefined;
     const _len = try tmp_dir.dir.realPath(std.testing.io, &buf);
     const dir_path = buf[0.._len];
-    const prefab_dir = try std.fmt.allocPrint(testing.allocator, "{s}/prefabs", .{dir_path});
+    const prefab_dir = try testing.allocator.print("{s}/prefabs", .{dir_path});
     errdefer testing.allocator.free(prefab_dir);
 
     var game = engine.Game.init(testing.allocator);
@@ -246,7 +246,7 @@ test "spawnFromPrefab: #844 root with ONLY children spawns with its children" {
     //    with THIS root, and carries its component. Phase 1b matches
     //    saved children to respawned ones by `local_path`, so those
     //    paths are the save/load contract, not a detail.
-    var found = [_]bool{false} ** 4;
+    var found: [4]bool = @splat(false);
     var tagged: usize = 0;
 
     var view = fixture.game.ecs_backend.view(.{PrefabChild}, .{});

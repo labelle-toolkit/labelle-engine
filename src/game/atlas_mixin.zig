@@ -118,8 +118,8 @@ pub fn normalizeHandle(comptime Target: type, tex_id: anytype) Target {
         else => false,
     };
     return switch (@typeInfo(Target)) {
-        .@"enum" => if (src_is_int) @enumFromInt(tex_id) else tex_id,
-        .int => if (src_is_int) @intCast(tex_id) else @intFromEnum(tex_id),
+        .@"enum" => if (src_is_int) @fromBackingInt(@intCast(tex_id)) else tex_id,
+        .int => if (src_is_int) @intCast(tex_id) else @backingInt(tex_id),
         else => tex_id,
     };
 }
@@ -178,7 +178,7 @@ pub fn normalizeFontHandle(comptime Target: type, id: font_types.FontId) Target 
     if (Target == font_types.FontId) return id;
     const bits = packFontId(id);
     return switch (@typeInfo(Target)) {
-        .@"enum" => @enumFromInt(bits),
+        .@"enum" => @fromBackingInt(@intCast(bits)),
         .int => if (@bitSizeOf(Target) >= 32) @intCast(bits) else @intCast(id.index),
         else => @compileError("unsupported renderer font handle type: " ++ @typeName(Target)),
     };
@@ -221,7 +221,7 @@ pub fn Mixin(comptime Game: type) type {
             const tex_id = try self.renderer.loadTexture(texture_path);
             // Convert renderer's TextureId (enum/opaque) to u32 for engine storage
             const id: u32 = if (@typeInfo(@TypeOf(tex_id)) == .@"enum")
-                @intFromEnum(tex_id)
+                @backingInt(tex_id)
             else
                 tex_id;
             const dims = queryTextureDims(self, tex_id);
@@ -231,7 +231,7 @@ pub fn Mixin(comptime Game: type) type {
         pub fn loadAtlasComptimeImpl(self: *Game, name: []const u8, comptime sprites: []const atlas_mod.SpriteData, texture_path: [:0]const u8) !void {
             const tex_id = try self.renderer.loadTexture(texture_path);
             const id: u32 = if (@typeInfo(@TypeOf(tex_id)) == .@"enum")
-                @intFromEnum(tex_id)
+                @backingInt(tex_id)
             else
                 tex_id;
             try self.atlas_manager.loadAtlasComptime(name, sprites, id);
@@ -291,7 +291,7 @@ pub fn Mixin(comptime Game: type) type {
         /// re-uploaded textures. See `lifecycle_mixin.surfaceLost`.
         pub fn loadTextureFromMemoryU32(self: *Game, file_type: [:0]const u8, data: []const u8) !u32 {
             const tex_id = try self.renderer.loadTextureFromMemory(file_type, data);
-            const id: u32 = if (@typeInfo(@TypeOf(tex_id)) == .@"enum") @intFromEnum(tex_id) else tex_id;
+            const id: u32 = if (@typeInfo(@TypeOf(tex_id)) == .@"enum") @backingInt(tex_id) else tex_id;
             if (comptime tracks) {
                 // The ACTIVE world's store: the id was just minted by the
                 // active world's renderer, which is the only registry it
@@ -312,7 +312,7 @@ pub fn Mixin(comptime Game: type) type {
         pub const tracks_direct_uploads = tracks;
 
         fn retainDirectTexture(world: *Game.World, id: u32, file_type: [:0]const u8, data: []const u8) !void {
-            const ft = try world.allocator.dupeZ(u8, file_type);
+            const ft = try world.allocator.dupeSentinel(u8, file_type, 0);
             errdefer world.allocator.free(ft);
             const bytes = try world.allocator.dupe(u8, data);
             errdefer world.allocator.free(bytes);
@@ -349,7 +349,7 @@ pub fn Mixin(comptime Game: type) type {
         }
 
         fn invalidateWorldDirectTextures(world: *Game.World) void {
-            const Param = @typeInfo(@TypeOf(Renderer.invalidateTexture)).@"fn".params[1].type.?;
+            const Param = @typeInfo(@TypeOf(Renderer.invalidateTexture)).@"fn".param_types[1].?;
             var it = world.direct_textures.keyIterator();
             while (it.next()) |id| {
                 world.renderer.invalidateTexture(normalizeHandle(Param, id.*));
@@ -381,7 +381,7 @@ pub fn Mixin(comptime Game: type) type {
         }
 
         fn reuploadWorldDirectTextures(world: *Game.World) void {
-            const Param = @typeInfo(@TypeOf(Renderer.reuploadTextureFromMemory)).@"fn".params[1].type.?;
+            const Param = @typeInfo(@TypeOf(Renderer.reuploadTextureFromMemory)).@"fn".param_types[1].?;
             var it = world.direct_textures.iterator();
             var ok: usize = 0;
             while (it.next()) |entry| {
@@ -871,7 +871,7 @@ pub fn Mixin(comptime Game: type) type {
             // than a `Renderer.TextureId` decl. The real `GfxRenderer`
             // wrapper does not declare one — only the test mock did, which
             // is why this compiled here and failed in a game.
-            const Param = @typeInfo(@TypeOf(Renderer.nativeTextureId)).@"fn".params[1].type.?;
+            const Param = @typeInfo(@TypeOf(Renderer.nativeTextureId)).@"fn".param_types[1].?;
             const typed: Param = normalizeHandle(Param, tex_id);
             return self.renderer.nativeTextureId(typed);
         }
@@ -910,7 +910,7 @@ pub fn Mixin(comptime Game: type) type {
             // OWN signature rather than a `Renderer.TextureId` decl — the real
             // `GfxRenderer` wrapper declares no such type, and keying on one is
             // exactly what shipped a broken v2.12.0 for `nativeTextureId`.
-            const Param = @typeInfo(@TypeOf(Renderer.unloadTexture)).@"fn".params[1].type.?;
+            const Param = @typeInfo(@TypeOf(Renderer.unloadTexture)).@"fn".param_types[1].?;
             const typed: Param = normalizeHandle(Param, tex_id);
             self.renderer.unloadTexture(typed);
         }
@@ -977,7 +977,7 @@ pub fn Mixin(comptime Game: type) type {
                 if (self.active_world.sprite_cache.lookup(@intCast(entity), sprite.sprite_name, &self.atlas_manager)) |result| {
                     // Only update and mark dirty on cache miss (new sprite or atlas changed)
                     if (self.active_world.sprite_cache.misses != misses_before) {
-                        sprite.texture = @enumFromInt(result.texture_id);
+                        sprite.texture = @fromBackingInt(@intCast(result.texture_id));
                         sprite.source_rect = sourceRectFor(SourceRectOf(Sprite), result);
                         self.renderer.markVisualDirty(entity);
                     }

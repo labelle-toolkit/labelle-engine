@@ -54,14 +54,14 @@ pub fn FormBinder(comptime FormStateType: type, comptime form_id: []const u8) ty
 
         fn handleCheckbox(self: Self, element_id: []const u8, value: bool) bool {
             const field_name = extractFieldName(element_id) orelse return false;
-            inline for (std.meta.fields(FormStateType)) |field| {
-                if (std.mem.eql(u8, field.name, field_name)) {
-                    if (field.type == bool) {
-                        const setter_name = comptime "set" ++ snakeToPascalCase(field.name);
+            inline for (@typeInfo(FormStateType).@"struct".field_names, @typeInfo(FormStateType).@"struct".field_types) |sf_name, sf_type| {
+                if (std.mem.eql(u8, sf_name, field_name)) {
+                    if (sf_type == bool) {
+                        const setter_name = comptime "set" ++ snakeToPascalCase(sf_name);
                         if (@hasDecl(FormStateType, setter_name)) {
                             @field(FormStateType, setter_name)(self.form_state, value);
                         } else {
-                            @field(self.form_state, field.name) = value;
+                            @field(self.form_state, sf_name) = value;
                         }
                         return true;
                     }
@@ -73,19 +73,19 @@ pub fn FormBinder(comptime FormStateType: type, comptime form_id: []const u8) ty
 
         fn handleSlider(self: Self, element_id: []const u8, value: f32) bool {
             const field_name = extractFieldName(element_id) orelse return false;
-            inline for (std.meta.fields(FormStateType)) |field| {
-                if (std.mem.eql(u8, field.name, field_name)) {
-                    const fti = @typeInfo(field.type);
+            inline for (@typeInfo(FormStateType).@"struct".field_names, @typeInfo(FormStateType).@"struct".field_types) |sf_name, sf_type| {
+                if (std.mem.eql(u8, sf_name, field_name)) {
+                    const fti = @typeInfo(sf_type);
                     const is_numeric = fti == .float or fti == .int;
                     if (is_numeric) {
-                        const setter_name = comptime "set" ++ snakeToPascalCase(field.name);
+                        const setter_name = comptime "set" ++ snakeToPascalCase(sf_name);
                         if (@hasDecl(FormStateType, setter_name)) {
                             @field(FormStateType, setter_name)(self.form_state, value);
                         } else {
                             if (fti == .int) {
-                                @field(self.form_state, field.name) = @intFromFloat(value);
+                                @field(self.form_state, sf_name) = @intFromFloat(value);
                             } else {
-                                @field(self.form_state, field.name) = @floatCast(value);
+                                @field(self.form_state, sf_name) = @floatCast(value);
                             }
                         }
                         return true;
@@ -98,16 +98,16 @@ pub fn FormBinder(comptime FormStateType: type, comptime form_id: []const u8) ty
 
         fn handleText(self: Self, element_id: []const u8, value: []const u8) bool {
             const field_name = extractFieldName(element_id) orelse return false;
-            inline for (std.meta.fields(FormStateType)) |field| {
-                if (std.mem.eql(u8, field.name, field_name)) {
+            inline for (@typeInfo(FormStateType).@"struct".field_names, @typeInfo(FormStateType).@"struct".field_types) |sf_name, sf_type| {
+                if (std.mem.eql(u8, sf_name, field_name)) {
                     // Check for [N:0]u8 sentinel-terminated arrays
-                    const fti = @typeInfo(field.type);
+                    const fti = @typeInfo(sf_type);
                     if (fti == .array and fti.array.child == u8) {
-                        const setter_name = comptime "set" ++ snakeToPascalCase(field.name);
+                        const setter_name = comptime "set" ++ snakeToPascalCase(sf_name);
                         if (@hasDecl(FormStateType, setter_name)) {
                             @field(FormStateType, setter_name)(self.form_state, value);
                         } else {
-                            const buf = &@field(self.form_state, field.name);
+                            const buf = &@field(self.form_state, sf_name);
                             const copy_len = @min(value.len, buf.len);
                             @memcpy(buf[0..copy_len], value[0..copy_len]);
                             if (copy_len < buf.len) buf[copy_len] = 0;
@@ -168,8 +168,8 @@ pub fn FormBinder(comptime FormStateType: type, comptime form_id: []const u8) ty
             if (!@hasDecl(FormStateType, "VisibilityRules")) return visibility;
 
             const VisibilityRules = @field(FormStateType, "VisibilityRules");
-            inline for (std.meta.fields(VisibilityRules)) |field| {
-                try visibility.put(field.name, self.evaluateVisibility(field.name));
+            inline for (@typeInfo(VisibilityRules).@"struct".field_names) |sf_name| {
+                try visibility.put(sf_name, self.evaluateVisibility(sf_name));
             }
             return visibility;
         }
@@ -181,8 +181,8 @@ pub fn FormBinder(comptime FormStateType: type, comptime form_id: []const u8) ty
         ) void {
             if (!@hasDecl(FormStateType, "VisibilityRules")) return;
             const VisibilityRules = @field(FormStateType, "VisibilityRules");
-            inline for (std.meta.fields(VisibilityRules)) |field| {
-                callback(field.name, self.evaluateVisibility(field.name));
+            inline for (@typeInfo(VisibilityRules).@"struct".field_names) |sf_name| {
+                callback(sf_name, self.evaluateVisibility(sf_name));
             }
         }
     };

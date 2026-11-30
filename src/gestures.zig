@@ -73,7 +73,7 @@ pub const Gestures = struct {
 
     config: Config = .{},
 
-    touch_states: [MAX_TOUCHES]TouchState = [_]TouchState{.{}} ** MAX_TOUCHES,
+    touch_states: [MAX_TOUCHES]TouchState = @splat(.{}),
     active_touch_count: u32 = 0,
 
     last_pinch_distance: ?f32 = null,
@@ -382,7 +382,7 @@ pub const Gestures = struct {
     }
 
     pub fn reset(self: *Self) void {
-        self.touch_states = [_]TouchState{.{}} ** MAX_TOUCHES;
+        self.touch_states = @splat(.{});
         self.active_touch_count = 0;
         self.last_pinch_distance = null;
         self.last_pinch_angle = null;

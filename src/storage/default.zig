@@ -6,7 +6,7 @@ const storage = @import("../storage.zig");
 const io_helper = @import("../io_helper.zig");
 
 pub fn Default(comptime Backend: type) type {
-    const web = builtin.os.tag == .emscripten;
+    const web = builtin.target.os.tag == .emscripten;
     const HasWeb = @hasDecl(Backend, "PersistentStorage");
     return struct {
         allocator: std.mem.Allocator,
@@ -42,7 +42,7 @@ pub fn Default(comptime Backend: type) type {
             if (options.native_directory) |path| {
                 // Same stable-path rule as Files.init: on Windows `\saves`
                 // is rooted on the CURRENT drive, so it is resolved here.
-                const platform: storage.dataRoot.Platform = if (builtin.os.tag == .windows) .windows else .linux;
+                const platform: storage.dataRoot.Platform = if (builtin.target.os.tag == .windows) .windows else .linux;
                 if (storage.dataRoot.isAbsolute(platform, path)) {
                     self.directory = try allocator.dupe(u8, path);
                 } else {
@@ -55,7 +55,7 @@ pub fn Default(comptime Backend: type) type {
                     self.directory = try storage.dataRoot.resolveDirectory(allocator, platform, cwd[0..length], path);
                 }
             } else {
-                const platform: storage.dataRoot.Platform = switch (builtin.os.tag) {
+                const platform: storage.dataRoot.Platform = switch (builtin.target.os.tag) {
                     .windows => .windows,
                     .macos => .macos,
                     .linux => .linux,

@@ -20,7 +20,7 @@ Part of the [labelle-toolkit](https://github.com/labelle-toolkit) ecosystem.
 
 ## Requirements
 
-- Zig 0.15.2+
+- Zig 0.17.1
 - [labelle-core](https://github.com/labelle-toolkit/labelle-core) (sibling dependency)
 
 ## Build

@@ -117,19 +117,19 @@ const TrackingRender = struct {
         const id = self.next_id;
         self.next_id += 1;
         try self.live.put(self.alloc, id, {});
-        return @enumFromInt(id);
+        return @fromBackingInt(@intCast(id));
     }
     pub fn unloadTexture(self: *Self, id: core.TextureId) void {
-        _ = self.live.remove(@intFromEnum(id));
-        self.unloaded.append(self.alloc, @intFromEnum(id)) catch unreachable;
+        _ = self.live.remove(@backingInt(id));
+        self.unloaded.append(self.alloc, @backingInt(id)) catch unreachable;
     }
     pub fn invalidateTexture(self: *Self, id: core.TextureId) void {
-        self.invalidated.append(self.alloc, @intFromEnum(id)) catch unreachable;
+        self.invalidated.append(self.alloc, @backingInt(id)) catch unreachable;
     }
     pub fn reuploadTextureFromMemory(self: *Self, id: core.TextureId, file_type: [:0]const u8, data: []const u8) !void {
         if (self.fail_reupload) return error.DecodeFailed;
-        if (!self.live.contains(@intFromEnum(id))) return error.TextureNotRegistered;
-        var rec = Reupload{ .id = @intFromEnum(id), .file_type = undefined, .file_type_len = file_type.len, .bytes = undefined, .bytes_len = data.len };
+        if (!self.live.contains(@backingInt(id))) return error.TextureNotRegistered;
+        var rec = Reupload{ .id = @backingInt(id), .file_type = undefined, .file_type_len = file_type.len, .bytes = undefined, .bytes_len = data.len };
         @memcpy(rec.file_type[0..file_type.len], file_type);
         @memcpy(rec.bytes[0..data.len], data);
         try self.reuploads.append(self.alloc, rec);
@@ -172,7 +172,7 @@ const PlainRender = struct {
     pub fn loadTextureFromMemory(self: *Self, _: [:0]const u8, _: []const u8) !core.TextureId {
         const id = self.next_id;
         self.next_id += 1;
-        return @enumFromInt(id);
+        return @fromBackingInt(@intCast(id));
     }
     pub fn unloadTexture(self: *Self, _: core.TextureId) void {
         self.unload_count += 1;
@@ -281,7 +281,7 @@ test "unloadTexture frees the retained copy (u32 and typed handles alike)" {
     try testing.expectEqual(@as(u32, 1), game.active_world.direct_textures.count());
     try testing.expect(game.active_world.direct_textures.get(a) == null);
 
-    const typed: core.TextureId = @enumFromInt(b);
+    const typed: core.TextureId = @fromBackingInt(@intCast(b));
     game.unloadTexture(typed);
     try testing.expectEqual(@as(u32, 0), game.active_world.direct_textures.count());
     try testing.expectEqual(@as(usize, 2), game.renderer.unloaded.items.len);

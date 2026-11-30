@@ -21,8 +21,8 @@
 const std = @import("std");
 const builtin = @import("builtin");
 
-const is_wasm = builtin.cpu.arch == .wasm32 or builtin.os.tag == .emscripten;
-const is_windows = builtin.os.tag == .windows;
+const is_wasm = builtin.target.cpu.arch == .wasm32 or builtin.target.os.tag == .emscripten;
+const is_windows = builtin.target.os.tag == .windows;
 
 const Timespec = extern struct { sec: i64, nsec: i64 };
 extern "c" fn clock_gettime(clk: c_int, tp: *Timespec) c_int;
@@ -57,7 +57,7 @@ pub fn nowNs() u64 {
         // (6 on Darwin, 1 on Linux/Android); 1 where `std.c` has none.
         const clk: c_int = if (@typeInfo(std.c.clockid_t) == .@"enum" and
             @hasField(std.c.clockid_t, "MONOTONIC"))
-            @intCast(@intFromEnum(std.c.clockid_t.MONOTONIC))
+            @intCast(@backingInt(std.c.clockid_t.MONOTONIC))
         else
             1;
         var ts: Timespec = .{ .sec = 0, .nsec = 0 };
@@ -68,7 +68,7 @@ pub fn nowNs() u64 {
     // syscall (vDSO-accelerated in std). Other no-libc POSIX targets
     // have no portable clock here, so profiling stays off (0 disables
     // recording downstream).
-    if (comptime builtin.os.tag == .linux) {
+    if (comptime builtin.target.os.tag == .linux) {
         var ts: std.os.linux.timespec = undefined;
         _ = std.os.linux.clock_gettime(.MONOTONIC, &ts);
         return @as(u64, @intCast(ts.sec)) * std.time.ns_per_s + @as(u64, @intCast(ts.nsec));

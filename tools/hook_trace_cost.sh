@@ -33,7 +33,7 @@
 # Usage:
 #   tools/hook_trace_cost.sh [BASE_REF]        # default BASE_REF=origin/main
 #
-# Requires: zig 0.16.0, git, size(1), nm(1), python3, perl. macOS/Mach-O;
+# Requires: zig 0.17.1, git, size(1), nm(1), python3, perl. macOS/Mach-O;
 # on ELF hosts swap `size -m` for `size -A`.
 
 set -euo pipefail

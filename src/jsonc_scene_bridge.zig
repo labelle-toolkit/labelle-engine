@@ -88,8 +88,8 @@ pub fn JsoncSceneBridgeWithGizmos(
         /// on all spawned gizmos in one frame — no entity churn,
         /// no resurrection cost. See labelle-engine#493.
         pub fn reconcileGizmos(game: *GameType) void {
-            inline for (GizmoReg.fields) |field| {
-                reconcileForGizmo(game, field.name);
+            inline for (GizmoReg.field_names) |field_name| {
+                reconcileForGizmo(game, field_name);
             }
             syncGizmoVisibility(game);
         }
@@ -192,9 +192,9 @@ pub fn JsoncSceneBridgeWithGizmos(
 
             const has_primary = comptime blk: {
                 if (has_match) {
-                    const match_fields = @typeInfo(@TypeOf(gizmo_data.match)).@"struct".fields;
+                    const match_fields = @typeInfo(@TypeOf(gizmo_data.match)).@"struct".field_names;
                     if (match_fields.len == 0) @compileError("Gizmo '" ++ gizmo_name ++ "' has empty .match");
-                    const first_name = @field(gizmo_data.match, match_fields[0].name);
+                    const first_name = @field(gizmo_data.match, match_fields[0]);
                     if (!Components.has(first_name)) @compileError("Gizmo '" ++ gizmo_name ++ "' matches '" ++ first_name ++ "' not in ComponentRegistry");
                     break :blk true;
                 } else {
@@ -207,8 +207,8 @@ pub fn JsoncSceneBridgeWithGizmos(
 
             const PrimaryType = comptime blk: {
                 if (has_match) {
-                    const match_fields = @typeInfo(@TypeOf(gizmo_data.match)).@"struct".fields;
-                    const first_name = @field(gizmo_data.match, match_fields[0].name);
+                    const match_fields = @typeInfo(@TypeOf(gizmo_data.match)).@"struct".field_names;
+                    const first_name = @field(gizmo_data.match, match_fields[0]);
                     break :blk Components.getType(first_name);
                 } else {
                     break :blk Components.getType(gizmo_mod.snakeToPascal(gizmo_name));
@@ -244,17 +244,17 @@ pub fn JsoncSceneBridgeWithGizmos(
             comptime has_exclude: bool,
         ) bool {
             if (has_match) {
-                const match_fields = @typeInfo(@TypeOf(gizmo_data.match)).@"struct".fields;
+                const match_fields = @typeInfo(@TypeOf(gizmo_data.match)).@"struct".field_names;
                 inline for (match_fields[1..]) |f| {
-                    const name = @field(gizmo_data.match, f.name);
+                    const name = @field(gizmo_data.match, f);
                     const T = Components.getType(name);
                     if (game.ecs_backend.getComponent(entity, T) == null) return false;
                 }
             }
             if (has_exclude) {
-                const exclude_fields = @typeInfo(@TypeOf(gizmo_data.exclude)).@"struct".fields;
+                const exclude_fields = @typeInfo(@TypeOf(gizmo_data.exclude)).@"struct".field_names;
                 inline for (exclude_fields) |f| {
-                    const name = @field(gizmo_data.exclude, f.name);
+                    const name = @field(gizmo_data.exclude, f);
                     const T = Components.getType(name);
                     if (game.ecs_backend.getComponent(entity, T) != null) return false;
                 }
@@ -271,8 +271,8 @@ pub fn JsoncSceneBridgeWithGizmos(
         }
 
         fn createGizmoEntities(comptime gizmos_data: anytype, parent_entity: Entity, game: *GameType, parent_pos: anytype) void {
-            inline for (@typeInfo(@TypeOf(gizmos_data)).@"struct".fields) |field| {
-                const gizmo_data = @field(gizmos_data, field.name);
+            inline for (@typeInfo(@TypeOf(gizmos_data)).@"struct".field_names) |field_name| {
+                const gizmo_data = @field(gizmos_data, field_name);
 
                 const gizmo_entity = game.createEntity();
                 game.trackSceneEntity(gizmo_entity);
@@ -305,7 +305,7 @@ pub fn JsoncSceneBridgeWithGizmos(
                 const initial_visible = game.isGizmosEnabled();
                 var forced_hidden = false;
 
-                if (comptime std.mem.eql(u8, field.name, "Shape")) {
+                if (comptime std.mem.eql(u8, field_name, "Shape")) {
                     var shape = Writer.coerce(Shape, gizmo_data);
                     if (comptime @hasField(@TypeOf(shape.layer), "world"))
                         shape.layer = .world;
@@ -314,7 +314,7 @@ pub fn JsoncSceneBridgeWithGizmos(
                         forced_hidden = true;
                     }
                     game.addShape(gizmo_entity, shape);
-                } else if (comptime std.mem.eql(u8, field.name, "Sprite")) {
+                } else if (comptime std.mem.eql(u8, field_name, "Sprite")) {
                     var sprite = Writer.coerce(Sprite, gizmo_data);
                     if (comptime @hasField(@TypeOf(sprite.layer), "world"))
                         sprite.layer = .world;

@@ -14,7 +14,7 @@ pub fn advance(game: anytype, entity: anytype, anim: *SpriteAnimation, dt: f32) 
     if (anim.marker_playback_id == 0) anim.marker_playback_id = game.nextAnimationIdentity();
     var sink = Sink(G){ .game = game, .entity = @intCast(entity), .anim = anim };
     const clip = animation.Clip{ .name = anim.clip, .frames = anim.frames, .markers = anim.markers };
-    const mode: animation.BoundaryMode = @enumFromInt(@intFromEnum(anim.mode));
+    const mode: animation.BoundaryMode = @fromBackingInt(@intCast(@backingInt(anim.mode)));
     var budget: animation.MarkerCursor.Budget = .{
         .markers = G.engineEventWanted("engine__anim_marker"),
         .loops = G.engineEventWanted("engine__anim_loop"),

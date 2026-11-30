@@ -32,25 +32,25 @@ pub fn GameLog(comptime LogSink: type, comptime min_level: LogLevel) type {
         // ── Direct logging (default scope) ──────────────────────────
 
         pub fn debug(self: *const Self, comptime fmt: []const u8, args: anytype) void {
-            if (comptime @intFromEnum(LogLevel.debug) >= @intFromEnum(min_level)) {
+            if (comptime @backingInt(LogLevel.debug) >= @backingInt(min_level)) {
                 Sink.write(.debug, "", self.elapsed_s, fmt, args);
             }
         }
 
         pub fn info(self: *const Self, comptime fmt: []const u8, args: anytype) void {
-            if (comptime @intFromEnum(LogLevel.info) >= @intFromEnum(min_level)) {
+            if (comptime @backingInt(LogLevel.info) >= @backingInt(min_level)) {
                 Sink.write(.info, "", self.elapsed_s, fmt, args);
             }
         }
 
         pub fn warn(self: *const Self, comptime fmt: []const u8, args: anytype) void {
-            if (comptime @intFromEnum(LogLevel.warn) >= @intFromEnum(min_level)) {
+            if (comptime @backingInt(LogLevel.warn) >= @backingInt(min_level)) {
                 Sink.write(.warn, "", self.elapsed_s, fmt, args);
             }
         }
 
         pub fn err(self: *const Self, comptime fmt: []const u8, args: anytype) void {
-            if (comptime @intFromEnum(LogLevel.err) >= @intFromEnum(min_level)) {
+            if (comptime @backingInt(LogLevel.err) >= @backingInt(min_level)) {
                 Sink.write(.err, "", self.elapsed_s, fmt, args);
             }
         }
@@ -66,25 +66,25 @@ pub fn GameLog(comptime LogSink: type, comptime min_level: LogLevel) type {
         pub fn ScopedLog(comptime scope: []const u8) type {
             return struct {
                 pub fn debug(_: @This(), log: *const Self, comptime fmt: []const u8, args: anytype) void {
-                    if (comptime @intFromEnum(LogLevel.debug) >= @intFromEnum(min_level)) {
+                    if (comptime @backingInt(LogLevel.debug) >= @backingInt(min_level)) {
                         Sink.write(.debug, scope, log.elapsed_s, fmt, args);
                     }
                 }
 
                 pub fn info(_: @This(), log: *const Self, comptime fmt: []const u8, args: anytype) void {
-                    if (comptime @intFromEnum(LogLevel.info) >= @intFromEnum(min_level)) {
+                    if (comptime @backingInt(LogLevel.info) >= @backingInt(min_level)) {
                         Sink.write(.info, scope, log.elapsed_s, fmt, args);
                     }
                 }
 
                 pub fn warn(_: @This(), log: *const Self, comptime fmt: []const u8, args: anytype) void {
-                    if (comptime @intFromEnum(LogLevel.warn) >= @intFromEnum(min_level)) {
+                    if (comptime @backingInt(LogLevel.warn) >= @backingInt(min_level)) {
                         Sink.write(.warn, scope, log.elapsed_s, fmt, args);
                     }
                 }
 
                 pub fn err(_: @This(), log: *const Self, comptime fmt: []const u8, args: anytype) void {
-                    if (comptime @intFromEnum(LogLevel.err) >= @intFromEnum(min_level)) {
+                    if (comptime @backingInt(LogLevel.err) >= @backingInt(min_level)) {
                         Sink.write(.err, scope, log.elapsed_s, fmt, args);
                     }
                 }

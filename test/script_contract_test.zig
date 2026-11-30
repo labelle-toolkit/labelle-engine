@@ -149,7 +149,7 @@ const SelfDestruct = struct {
 const Wide300 = blk: {
     @setEvalBranchQuota(1_000_000);
     var names: [300][:0]const u8 = undefined;
-    var attrs: [300]std.builtin.Type.StructField.Attributes = undefined;
+    var attrs: [300]std.lang.Type.Struct.FieldAttributes = undefined;
     for (&names, &attrs, 0..) |*n, *a, i| {
         n.* = std.fmt.comptimePrint("f{d}", .{i});
         a.* = .{ .default_value_ptr = &@as(f32, 0) };
@@ -164,9 +164,9 @@ const Wide300 = blk: {
 const LongName = @Struct(
     .auto,
     null,
-    &[_][:0]const u8{"x" ** 300},
+    &[_][:0]const u8{&@as([300:0]u8, @splat('x'))},
     &[_]type{f32},
-    &[_]std.builtin.Type.StructField.Attributes{.{ .default_value_ptr = &@as(f32, 0) }},
+    &[_]std.lang.Type.Struct.FieldAttributes{.{ .default_value_ptr = &@as(f32, 0) }},
 );
 
 const TestComponents = engine.ComponentRegistry(.{
@@ -1954,8 +1954,8 @@ test "input_key_down / input_key_pressed: reflect the backend, unknown codes rea
     defer game.deinit();
     contract.bind(&game);
 
-    const space: u32 = @intFromEnum(engine.KeyboardKey.space);
-    const enter: u32 = @intFromEnum(engine.KeyboardKey.enter);
+    const space: u32 = @backingInt(engine.KeyboardKey.space);
+    const enter: u32 = @backingInt(engine.KeyboardKey.enter);
 
     KeyInput.down_key = space;
     KeyInput.pressed_key = enter;
@@ -3004,10 +3004,10 @@ test "batch get/set: whole-query f32 stream round-trip" {
     for (ids, 0..) |id, i| {
         var jbuf: [128]u8 = undefined;
         const fi: f32 = @floatFromInt(i);
-        const pj = try std.fmt.bufPrint(&jbuf, "{{\"x\":{d},\"y\":{d}}}", .{ fi + 1, fi + 2 });
+        const pj = try std.mem.print(&jbuf, "{{\"x\":{d},\"y\":{d}}}", .{ fi + 1, fi + 2 });
         try testing.expectEqual(@as(i32, 0), setComp(id, "Position", pj));
         var jbuf2: [128]u8 = undefined;
-        const vj = try std.fmt.bufPrint(&jbuf2, "{{\"dx\":{d},\"dy\":{d}}}", .{ (fi + 1) * 10, (fi + 1) * -10 });
+        const vj = try std.mem.print(&jbuf2, "{{\"dx\":{d},\"dy\":{d}}}", .{ (fi + 1) * 10, (fi + 1) * -10 });
         try testing.expectEqual(@as(i32, 0), setComp(id, "Velocity", vj));
     }
     const lone = contract.labelle_entity_create();
@@ -3515,7 +3515,7 @@ test "packed: the 64-bit bitcast pair round-trips a bit-63 u64 losslessly" {
     const ent: u32 = @intCast(id);
     const hi: u64 = 0x8000_0000_0000_0001; // bit 63 set
     var jset: [128]u8 = undefined;
-    const set_json = try std.fmt.bufPrint(&jset, "{{\"seed\":{d}}}", .{hi});
+    const set_json = try std.mem.print(&jset, "{{\"seed\":{d}}}", .{hi});
     try testing.expectEqual(@as(i32, 0), setComp(id, "Stats", set_json));
 
     // GET emits the u64 as tag 3…

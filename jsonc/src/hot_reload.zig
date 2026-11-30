@@ -109,7 +109,7 @@ pub const HotReloader = struct {
             if (!isWatchedExt(entry.name)) continue;
 
             // Build full path
-            const full = std.fmt.allocPrint(self.allocator, "{s}/{s}", .{ dir_path, entry.name }) catch continue;
+            const full = self.allocator.print("{s}/{s}", .{ dir_path, entry.name }) catch continue;
             self.snapshotFile(full);
             self.allocator.free(full);
         }
@@ -132,7 +132,7 @@ pub const HotReloader = struct {
             if (entry.kind != .file) continue;
             if (!isWatchedExt(entry.name)) continue;
 
-            const full = std.fmt.allocPrint(self.allocator, "{s}/{s}", .{ dir_path, entry.name }) catch continue;
+            const full = self.allocator.print("{s}/{s}", .{ dir_path, entry.name }) catch continue;
             defer self.allocator.free(full);
 
             if (self.fileChanged(full)) return true;

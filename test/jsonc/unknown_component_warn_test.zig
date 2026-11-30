@@ -39,7 +39,7 @@ fn loadScene(game: *Game, source: []const u8) !void {
     try tmp_dir.dir.createDir(std.testing.io, "prefabs", .default_dir);
     var buf: [std.fs.max_path_bytes]u8 = undefined;
     const len = try tmp_dir.dir.realPath(std.testing.io, &buf);
-    const prefab_path = try std.fmt.allocPrint(testing.allocator, "{s}/prefabs", .{buf[0..len]});
+    const prefab_path = try testing.allocator.print("{s}/prefabs", .{buf[0..len]});
     defer testing.allocator.free(prefab_path);
     try Bridge.loadSceneFromSource(game, source, prefab_path);
 }
@@ -134,7 +134,7 @@ test "a removal matching nothing warns; a legitimate removal stays silent" {
     });
     var buf: [std.fs.max_path_bytes]u8 = undefined;
     const len = try tmp_dir.dir.realPath(std.testing.io, &buf);
-    const prefab_path = try std.fmt.allocPrint(testing.allocator, "{s}/prefabs", .{buf[0..len]});
+    const prefab_path = try testing.allocator.print("{s}/prefabs", .{buf[0..len]});
     defer testing.allocator.free(prefab_path);
 
     var game = Game.init(testing.allocator);
@@ -180,7 +180,7 @@ test "outer @ removal of an inner-@-added component is not a no-op warning (#806
     });
     var buf: [std.fs.max_path_bytes]u8 = undefined;
     const len = try tmp_dir.dir.realPath(std.testing.io, &buf);
-    const prefab_path = try std.fmt.allocPrint(testing.allocator, "{s}/prefabs", .{buf[0..len]});
+    const prefab_path = try testing.allocator.print("{s}/prefabs", .{buf[0..len]});
     defer testing.allocator.free(prefab_path);
 
     var game = Game.init(testing.allocator);
@@ -212,7 +212,7 @@ test "a lowercase data-shaped removal key stays outside the warning gate (#806 r
     });
     var buf: [std.fs.max_path_bytes]u8 = undefined;
     const len = try tmp_dir.dir.realPath(std.testing.io, &buf);
-    const prefab_path = try std.fmt.allocPrint(testing.allocator, "{s}/prefabs", .{buf[0..len]});
+    const prefab_path = try testing.allocator.print("{s}/prefabs", .{buf[0..len]});
     defer testing.allocator.free(prefab_path);
 
     var game = Game.init(testing.allocator);
@@ -241,7 +241,7 @@ test "fan-out removal that lands on SOME matches is not a no-op (#806 round 3)" 
     });
     var buf: [std.fs.max_path_bytes]u8 = undefined;
     const len = try tmp_dir.dir.realPath(std.testing.io, &buf);
-    const prefab_path = try std.fmt.allocPrint(testing.allocator, "{s}/prefabs", .{buf[0..len]});
+    const prefab_path = try testing.allocator.print("{s}/prefabs", .{buf[0..len]});
     defer testing.allocator.free(prefab_path);
 
     var game = Game.init(testing.allocator);
@@ -275,7 +275,7 @@ test "a @ removal landing on NO match warns once for the whole fan-out (#806 rou
     });
     var buf: [std.fs.max_path_bytes]u8 = undefined;
     const len = try tmp_dir.dir.realPath(std.testing.io, &buf);
-    const prefab_path = try std.fmt.allocPrint(testing.allocator, "{s}/prefabs", .{buf[0..len]});
+    const prefab_path = try testing.allocator.print("{s}/prefabs", .{buf[0..len]});
     defer testing.allocator.free(prefab_path);
 
     var game = Game.init(testing.allocator);

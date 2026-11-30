@@ -83,5 +83,5 @@ pub fn resolve(allocator: std.mem.Allocator, inputs: Inputs) storage.Error![]u8 
         .linux => if (xdg_data_home == null) "/.local/share" else "",
         else => "",
     };
-    return std.fmt.allocPrint(allocator, "{s}{s}/{s}", .{ base, middle, inputs.app_id });
+    return allocator.print("{s}{s}/{s}", .{ base, middle, inputs.app_id });
 }

@@ -54,7 +54,7 @@ test "missing namespace lists empty, reads missing and is created on first write
     defer tmp.cleanup();
     var buffer: [4096]u8 = undefined;
     const length = try tmp.dir.realPath(std.testing.io, &buffer);
-    const directory = try std.fmt.allocPrint(a, "{s}/new-saves", .{buffer[0..length]});
+    const directory = try a.print("{s}/new-saves", .{buffer[0..length]});
     defer a.free(directory);
     var files = try s.Files.init(std.testing.io, directory);
     const empty = try finish(files.store(), .list);
@@ -277,7 +277,7 @@ test "reads refuse a symlinked key; regular keys still read" {
     try tmp.dir.createDirPath(io, "saves");
     try tmp.dir.writeFile(io, .{ .sub_path = "outside.txt", .data = "secret" });
     try tmp.dir.writeFile(io, .{ .sub_path = "saves/slot.json", .data = "save" });
-    const directory = try std.fmt.allocPrint(a, "{s}/saves", .{buffer[0..length]});
+    const directory = try a.print("{s}/saves", .{buffer[0..length]});
     defer a.free(directory);
     var files = try s.Files.init(io, directory);
     const read = try finish(files.store(), .{ .read = .{ .name = "slot.json", .max_bytes = 16 } });
@@ -340,7 +340,7 @@ test "relative native_directory resolves against the process cwd through the rea
         .{ "nested/deeper/saves", "nested" ++ std.fs.path.sep_str ++ "deeper" ++ std.fs.path.sep_str ++ "saves" },
     };
     inline for (cases) |case| {
-        const relative = try std.fmt.allocPrint(a, ".zig-cache/tmp/{s}/{s}", .{ tmp.sub_path, case[0] });
+        const relative = try a.print(".zig-cache/tmp/{s}/{s}", .{ tmp.sub_path, case[0] });
         defer a.free(relative);
         var selected = try Default.init(a, .{ .app_id = "test-game", .native_directory = relative });
         defer selected.deinit();
@@ -483,7 +483,7 @@ test "a young staging file kept by one purge is purged by a later write once sta
 extern "c" fn mkfifo(path: [*:0]const u8, mode: std.c.mode_t) c_int;
 
 fn makeFifo(path: [:0]const u8) !void {
-    switch (@import("builtin").os.tag) {
+    switch (@import("builtin").target.os.tag) {
         .linux => if (std.os.linux.errno(std.os.linux.mknodat(std.os.linux.AT.FDCWD, path, std.os.linux.S.IFIFO | 0o600, 0)) != .SUCCESS) return error.SkipZigTest,
         .macos, .ios, .freebsd, .netbsd, .openbsd, .dragonfly => if (mkfifo(path, 0o600) != 0) return error.SkipZigTest,
         else => return error.SkipZigTest,
@@ -502,13 +502,13 @@ const Watchdog = struct {
 };
 
 test "reads refuse a FIFO key without blocking" {
-    if (@import("builtin").os.tag == .windows) return error.SkipZigTest;
+    if (@import("builtin").target.os.tag == .windows) return error.SkipZigTest;
     const io = std.testing.io;
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
     var buffer: [4096]u8 = undefined;
     const length = try tmp.dir.realPath(io, &buffer);
-    const fifo_path = try std.fmt.allocPrintSentinel(a, "{s}/pipe.json", .{buffer[0..length]}, 0);
+    const fifo_path = try a.printSentinel("{s}/pipe.json", .{buffer[0..length]}, 0);
     defer a.free(fifo_path);
     try makeFifo(fifo_path);
 
@@ -591,12 +591,12 @@ fn directoryCreationRace(intermediate: bool, obstruction: bool) !void {
     var buffer: [4096]u8 = undefined;
     const length = try tmp.dir.realPath(std.testing.io, &buffer);
     const namespace = if (intermediate)
-        try std.fmt.allocPrint(a, "{s}/new-parent/saves", .{buffer[0..length]})
+        try a.print("{s}/new-parent/saves", .{buffer[0..length]})
     else
         try a.dupe(u8, buffer[0..length]);
     defer a.free(namespace);
     const raced_path = if (intermediate)
-        try std.fmt.allocPrint(a, "{s}/new-parent", .{buffer[0..length]})
+        try a.print("{s}/new-parent", .{buffer[0..length]})
     else
         try a.dupe(u8, ".pending");
     defer a.free(raced_path);

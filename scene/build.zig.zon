@@ -2,7 +2,7 @@
     .fingerprint = 0xd979efda52a13648,
     .name = .scene,
     .version = "0.1.0",
-    .minimum_zig_version = "0.15.2",
+    .minimum_zig_version = "0.17.1",
     .dependencies = .{
         .labelle_core = .{
             .path = "../../labelle-core",

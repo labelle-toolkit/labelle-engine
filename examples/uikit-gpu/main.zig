@@ -83,7 +83,7 @@ const panel_border: f32 = 12;
 
 // ── Global state (C-calling-convention callbacks) ───────────────────────────
 
-var gpa: std.heap.DebugAllocator(.{}) = .{};
+var gpa: std.heap.SafeAllocator = .init(std.heap.page_allocator, .{});
 var g: Game = undefined;
 var tree: ui_kit.Tree = undefined;
 var body_metrics: ui_kit.font.FontMetrics = undefined;

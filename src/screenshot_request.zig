@@ -44,7 +44,7 @@ extern "c" fn clock_gettime(clk: c_int, tp: *Timespec) c_int;
 /// (Windows) keep the previous fallback of 1.
 pub const CLOCK_MONOTONIC: c_int = if (@typeInfo(std.c.clockid_t) == .@"enum" and
     @hasField(std.c.clockid_t, "MONOTONIC"))
-    @intCast(@intFromEnum(std.c.clockid_t.MONOTONIC))
+    @intCast(@backingInt(std.c.clockid_t.MONOTONIC))
 else
     1;
 
@@ -52,7 +52,7 @@ else
 // on the supported desktop/mobile targets. `zig build check-socket-targets`
 // analyzes this file for macOS, Windows, Android and several Linux ABIs.
 comptime {
-    const expected: ?c_int = switch (builtin.os.tag) {
+    const expected: ?c_int = switch (builtin.target.os.tag) {
         .macos => 6, // Darwin _CLOCK_MONOTONIC
         .linux => 1, // Linux (glibc, musl, Bionic) CLOCK_MONOTONIC
         .windows => 1,
@@ -79,8 +79,8 @@ pub fn nowNs() i128 {
 }
 
 fn getEnv(comptime name: [:0]const u8) ?[:0]const u8 {
-    if (comptime !builtin.link_libc and builtin.os.tag != .linux and
-        builtin.os.tag != .macos and builtin.os.tag != .windows)
+    if (comptime !builtin.link_libc and builtin.target.os.tag != .linux and
+        builtin.target.os.tag != .macos and builtin.target.os.tag != .windows)
     {
         return null;
     }

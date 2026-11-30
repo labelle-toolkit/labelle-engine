@@ -74,11 +74,11 @@ fn readFieldAsI32(comptime T: type, comp: *const T, field_name: []const u8) ?i32
     const info = @typeInfo(T);
     if (info != .@"struct") return null;
 
-    inline for (info.@"struct".fields) |field| {
-        if (std.mem.eql(u8, field.name, field_name)) {
-            const FT = field.type;
+    inline for (info.@"struct".field_names, info.@"struct".field_types) |sf_name, sf_type| {
+        if (std.mem.eql(u8, sf_name, field_name)) {
+            const FT = sf_type;
             const finfo = @typeInfo(FT);
-            const raw = @field(comp.*, field.name);
+            const raw = @field(comp.*, sf_name);
             return switch (finfo) {
                 // `std.math.cast` returns `null` for values outside i32's
                 // range — no overflow panic on `u64` > `i64::MAX` or
@@ -87,7 +87,7 @@ fn readFieldAsI32(comptime T: type, comp: *const T, field_name: []const u8) ?i32
                 // intended graceful-fail path — the prefab just doesn't
                 // have an entry for that value.
                 .int => std.math.cast(i32, raw),
-                .@"enum" => std.math.cast(i32, @intFromEnum(raw)),
+                .@"enum" => std.math.cast(i32, @backingInt(raw)),
                 else => null,
             };
         }

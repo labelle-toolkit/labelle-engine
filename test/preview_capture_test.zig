@@ -15,7 +15,7 @@ test "publishFrame writes RGBA8 checkerboard into producer slot" {
     // three tests in this file don't collide within one `zig build test`.
     const pid = std.c.getpid();
     var name_buf: [64]u8 = undefined;
-    const name = try std.fmt.bufPrintZ(&name_buf, "/lbl-fctA-{d}", .{pid});
+    const name = try std.mem.printSentinel(&name_buf, "/lbl-fctA-{d}", .{pid}, 0);
 
     var producer = try preview_shm.Producer.init(name, .{
         .width = 8,
@@ -49,7 +49,7 @@ test "publishFrame writes RGBA8 checkerboard into producer slot" {
 test "second publishFrame writes a shifted pattern into the next slot" {
     const pid = std.c.getpid();
     var name_buf: [64]u8 = undefined;
-    const name = try std.fmt.bufPrintZ(&name_buf, "/lbl-fctB-{d}", .{pid});
+    const name = try std.mem.printSentinel(&name_buf, "/lbl-fctB-{d}", .{pid}, 0);
 
     var producer = try preview_shm.Producer.init(name, .{
         .width = 8,
@@ -82,7 +82,7 @@ test "second publishFrame writes a shifted pattern into the next slot" {
 test "publishFrame propagates capture errors" {
     const pid = std.c.getpid();
     var name_buf: [64]u8 = undefined;
-    const name = try std.fmt.bufPrintZ(&name_buf, "/lbl-fctC-{d}", .{pid});
+    const name = try std.mem.printSentinel(&name_buf, "/lbl-fctC-{d}", .{pid}, 0);
 
     var producer = try preview_shm.Producer.init(name, .{
         .width = 4,
@@ -108,7 +108,7 @@ test "publishFrame propagates capture errors" {
 test "publishFrame returns SizeMismatch when slot capacity shrinks below pixel bytes" {
     const pid = std.c.getpid();
     var name_buf: [64]u8 = undefined;
-    const name = try std.fmt.bufPrintZ(&name_buf, "/lbl-fctD-{d}", .{pid});
+    const name = try std.mem.printSentinel(&name_buf, "/lbl-fctD-{d}", .{pid}, 0);
 
     var producer = try preview_shm.Producer.init(name, .{
         .width = 8,

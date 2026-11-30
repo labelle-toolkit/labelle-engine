@@ -413,20 +413,20 @@ pub fn Mixin(comptime Game: type) type {
             // call site to spell it out.
             const Payload_t = @FieldType(GameEvents, tag);
             var typed: Payload_t = undefined;
-            const fields = comptime std.meta.fields(Payload_t);
-            inline for (fields) |f| {
-                if (comptime @hasField(@TypeOf(payload), f.name)) {
-                    const src_val = @field(payload, f.name);
+            const payload_info = @typeInfo(Payload_t).@"struct";
+            inline for (payload_info.field_names, payload_info.field_types, payload_info.field_attrs) |f_name, f_type, f_attrs| {
+                if (comptime @hasField(@TypeOf(payload), f_name)) {
+                    const src_val = @field(payload, f_name);
                     const SrcT = @TypeOf(src_val);
-                    if (comptime @typeInfo(f.type) == .int and @typeInfo(SrcT) == .int) {
-                        @field(typed, f.name) = @intCast(src_val);
+                    if (comptime @typeInfo(f_type) == .int and @typeInfo(SrcT) == .int) {
+                        @field(typed, f_name) = @intCast(src_val);
                     } else {
-                        @field(typed, f.name) = src_val;
+                        @field(typed, f_name) = src_val;
                     }
-                } else if (comptime f.default_value_ptr != null) {
-                    @field(typed, f.name) = @as(*const f.type, @ptrCast(@alignCast(f.default_value_ptr.?))).*;
+                } else if (comptime f_attrs.default_value_ptr != null) {
+                    @field(typed, f_name) = @as(*const f_type, @ptrCast(@alignCast(f_attrs.default_value_ptr.?))).*;
                 } else {
-                    @compileError("emitEngineEvent: missing field '" ++ f.name ++ "' for variant '" ++ tag ++ "'");
+                    @compileError("emitEngineEvent: missing field '" ++ f_name ++ "' for variant '" ++ tag ++ "'");
                 }
             }
             const event = @unionInit(GameEvents, tag, typed);

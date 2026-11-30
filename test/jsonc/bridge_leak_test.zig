@@ -35,7 +35,7 @@ const Bridge = engine.JsoncSceneBridge(engine.Game, Components);
 fn tmpPath(tmp_dir: *std.testing.TmpDir, sub: []const u8) ![]const u8 {
     var buf: [std.fs.max_path_bytes]u8 = undefined;
     const len = try tmp_dir.dir.realPath(std.testing.io, &buf);
-    return std.fmt.allocPrint(testing.allocator, "{s}/{s}", .{ buf[0..len], sub });
+    return testing.allocator.print("{s}/{s}", .{ buf[0..len], sub });
 }
 
 // ── Leak regression tests ───────────────────────────────────────────

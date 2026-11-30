@@ -53,8 +53,8 @@ pub fn SystemRegistry(comptime plugin_modules: anytype) type {
         fn countPluginSystems() usize {
             comptime {
                 var count: usize = 0;
-                for (info.@"struct".fields) |field| {
-                    const mod = @field(plugin_modules, field.name);
+                for (info.@"struct".field_names) |field_name| {
+                    const mod = @field(plugin_modules, field_name);
                     if (@hasDecl(mod, "Systems")) count += 1;
                 }
                 return count;
@@ -68,10 +68,10 @@ pub fn SystemRegistry(comptime plugin_modules: anytype) type {
             comptime {
                 var entries: [plugin_system_count]PluginProfileEntry = undefined;
                 var idx: usize = 0;
-                for (info.@"struct".fields) |field| {
-                    const mod = @field(plugin_modules, field.name);
+                for (info.@"struct".field_names) |field_name| {
+                    const mod = @field(plugin_modules, field_name);
                     if (@hasDecl(mod, "Systems")) {
-                        entries[idx] = .{ .name = field.name };
+                        entries[idx] = .{ .name = field_name };
                         idx += 1;
                     }
                 }
@@ -82,8 +82,8 @@ pub fn SystemRegistry(comptime plugin_modules: anytype) type {
         /// Call setup() on all plugin systems that declare it.
         pub fn setup(game: anytype) void {
             comptime var pidx: usize = 0;
-            inline for (info.@"struct".fields) |field| {
-                const mod = @field(plugin_modules, field.name);
+            inline for (info.@"struct".field_names) |field_name| {
+                const mod = @field(plugin_modules, field_name);
                 if (@hasDecl(mod, "Systems")) {
                     const Sys = @field(mod, "Systems");
                     if (@hasDecl(Sys, "setup")) {
@@ -105,8 +105,8 @@ pub fn SystemRegistry(comptime plugin_modules: anytype) type {
             const current_state = getGameState(game);
             const rec = profiler.recording();
             comptime var pidx: usize = 0;
-            inline for (info.@"struct".fields) |field| {
-                const mod = @field(plugin_modules, field.name);
+            inline for (info.@"struct".field_names) |field_name| {
+                const mod = @field(plugin_modules, field_name);
                 if (@hasDecl(mod, "Systems")) {
                     const Sys = @field(mod, "Systems");
                     if (@hasDecl(Sys, "tick")) {
@@ -152,8 +152,8 @@ pub fn SystemRegistry(comptime plugin_modules: anytype) type {
             const current_state = getGameState(game);
             const rec = profiler.recording();
             comptime var pidx: usize = 0;
-            inline for (info.@"struct".fields) |field| {
-                const mod = @field(plugin_modules, field.name);
+            inline for (info.@"struct".field_names) |field_name| {
+                const mod = @field(plugin_modules, field_name);
                 if (@hasDecl(mod, "Systems")) {
                     const Sys = @field(mod, "Systems");
                     if (@hasDecl(Sys, "postTick")) {
@@ -177,8 +177,8 @@ pub fn SystemRegistry(comptime plugin_modules: anytype) type {
             const current_state = getGameState(game);
             const rec = profiler.recording();
             comptime var pidx: usize = 0;
-            inline for (info.@"struct".fields) |field| {
-                const mod = @field(plugin_modules, field.name);
+            inline for (info.@"struct".field_names) |field_name| {
+                const mod = @field(plugin_modules, field_name);
                 if (@hasDecl(mod, "Systems")) {
                     const Sys = @field(mod, "Systems");
                     if (@hasDecl(Sys, "drawGui")) {
@@ -212,8 +212,8 @@ pub fn SystemRegistry(comptime plugin_modules: anytype) type {
         /// branch folds away at comptime, leaving an empty `inline for`).
         pub fn renderMeshes(game: anytype) void {
             const current_state = getGameState(game);
-            inline for (info.@"struct".fields) |field| {
-                const mod = @field(plugin_modules, field.name);
+            inline for (info.@"struct".field_names) |field_name| {
+                const mod = @field(plugin_modules, field_name);
                 if (@hasDecl(mod, "Systems")) {
                     const Sys = @field(mod, "Systems");
                     if (@hasDecl(Sys, "renderMeshes")) {
@@ -249,11 +249,11 @@ pub fn SystemRegistry(comptime plugin_modules: anytype) type {
 
         /// Call deinit() on all plugin systems in reverse order (mirrors setup).
         pub fn deinit() void {
-            const fields = info.@"struct".fields;
+            const fields = info.@"struct".field_names;
             comptime var i: usize = fields.len;
             inline while (i > 0) {
                 i -= 1;
-                const mod = @field(plugin_modules, fields[i].name);
+                const mod = @field(plugin_modules, fields[i]);
                 if (@hasDecl(mod, "Systems")) {
                     const Sys = @field(mod, "Systems");
                     if (@hasDecl(Sys, "deinit")) {
@@ -265,8 +265,8 @@ pub fn SystemRegistry(comptime plugin_modules: anytype) type {
 
         /// Returns true if any plugin module exports a Systems declaration.
         pub fn hasSystems() bool {
-            inline for (info.@"struct".fields) |field| {
-                const mod = @field(plugin_modules, field.name);
+            inline for (info.@"struct".field_names) |field_name| {
+                const mod = @field(plugin_modules, field_name);
                 if (@hasDecl(mod, "Systems")) return true;
             }
             return false;
@@ -284,10 +284,10 @@ pub fn SystemRegistry(comptime plugin_modules: anytype) type {
         fn countGizmoCategories() usize {
             comptime {
                 var count: usize = 0;
-                for (info.@"struct".fields) |field| {
-                    const mod = @field(plugin_modules, field.name);
+                for (info.@"struct".field_names) |field_name| {
+                    const mod = @field(plugin_modules, field_name);
                     if (@hasDecl(mod, "GizmoCategories")) {
-                        for (@typeInfo(@field(mod, "GizmoCategories")).@"struct".decls) |_| {
+                        for (@typeInfo(@field(mod, "GizmoCategories")).@"struct".decl_names) |_| {
                             count += 1;
                         }
                     }
@@ -301,14 +301,14 @@ pub fn SystemRegistry(comptime plugin_modules: anytype) type {
             comptime {
                 var entries: [gizmo_category_count]GizmoCategoryEntry = undefined;
                 var idx: usize = 0;
-                for (info.@"struct".fields) |field| {
-                    const mod = @field(plugin_modules, field.name);
+                for (info.@"struct".field_names) |field_name| {
+                    const mod = @field(plugin_modules, field_name);
                     if (@hasDecl(mod, "GizmoCategories")) {
                         const Cats = @field(mod, "GizmoCategories");
-                        for (@typeInfo(Cats).@"struct".decls) |decl| {
+                        for (@typeInfo(Cats).@"struct".decl_names) |decl_name| {
                             entries[idx] = .{
-                                .name = decl.name,
-                                .id = @field(Cats, decl.name),
+                                .name = decl_name,
+                                .id = @field(Cats, decl_name),
                             };
                             idx += 1;
                         }

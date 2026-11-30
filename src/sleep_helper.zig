@@ -7,7 +7,7 @@ const std = @import("std");
 const builtin = @import("builtin");
 
 pub fn sleepNs(ns: u64) void {
-    if (builtin.os.tag == .windows) {
+    if (builtin.target.os.tag == .windows) {
         const K = struct { extern "kernel32" fn Sleep(dwMilliseconds: u32) callconv(.winapi) void; };
         const ms = @as(u32, @intCast(@min(ns / std.time.ns_per_ms, std.math.maxInt(u32))));
         K.Sleep(ms);

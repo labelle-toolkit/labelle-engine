@@ -13,13 +13,13 @@ const Status = bt.Status;
 
 const TestContext = struct {
     /// Each action_id maps to a status it should return.
-    action_results: [8]Status = .{.success} ** 8,
+    action_results: [8]Status = @splat(.success),
     /// Each condition_id maps to a bool.
-    condition_results: [8]bool = .{false} ** 8,
+    condition_results: [8]bool = @splat(false),
     /// Track how many times each action was called.
-    action_call_counts: [8]u32 = .{0} ** 8,
+    action_call_counts: [8]u32 = @splat(0),
     /// Track how many times each condition was called.
-    condition_call_counts: [8]u32 = .{0} ** 8,
+    condition_call_counts: [8]u32 = @splat(0),
 };
 
 fn testAction(action_id: u32, context: *anyopaque) Status {

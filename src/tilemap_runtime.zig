@@ -344,7 +344,7 @@ pub fn Runtime(comptime RenderImpl: type) type {
             // still compile (external tilesets then keep failing with
             // `error.ExternalTilesetUnsupported`, exactly as before).
             var map = if (comptime @hasDecl(TileMap, "loadFromMemoryWithOptions")) blk: {
-                const LoadOptions = @typeInfo(@TypeOf(TileMap.loadFromMemoryWithOptions)).@"fn".params[3].type.?;
+                const LoadOptions = @typeInfo(@TypeOf(TileMap.loadFromMemoryWithOptions)).@"fn".param_types[3].?;
                 const TsxResolver = @typeInfo(@FieldType(LoadOptions, "tsx_resolver")).optional.child;
                 break :blk try TileMap.loadFromMemoryWithOptions(allocator, tmx_bytes, "", LoadOptions{
                     .tsx_resolver = TsxResolver{
@@ -533,7 +533,7 @@ pub fn Runtime(comptime RenderImpl: type) type {
         /// drawing until `surfaceRestored`. Idempotent.
         pub fn surfaceLost(self: *Self) void {
             if (comptime !surface_reload_supported) return;
-            const Param = @typeInfo(@TypeOf(RenderImpl.invalidateTexture)).@"fn".params[1].type.?;
+            const Param = @typeInfo(@TypeOf(RenderImpl.invalidateTexture)).@"fn".param_types[1].?;
             for (self.owned_ids) |id| self.renderer.invalidateTexture(normalizeHandle(Param, id));
             self.surface_lost = true;
         }
@@ -550,7 +550,7 @@ pub fn Runtime(comptime RenderImpl: type) type {
         pub fn surfaceRestored(self: *Self, images: ImageProvider) usize {
             if (comptime !surface_reload_supported) return 0;
             if (!self.surface_lost) return 0;
-            const Param = @typeInfo(@TypeOf(RenderImpl.reuploadTextureFromMemory)).@"fn".params[1].type.?;
+            const Param = @typeInfo(@TypeOf(RenderImpl.reuploadTextureFromMemory)).@"fn".param_types[1].?;
             var ok: usize = 0;
             for (self.owned_ids, self.owned_sources) |id, source| {
                 const bytes = images.get(source) orelse {
@@ -828,7 +828,7 @@ fn fileTypeZ(allocator: std.mem.Allocator, image_source: []const u8) ![:0]const 
     // back the same way a dotless source does.
     const ext = if (dot) |d| base[d..] else "";
     const chosen = if (ext.len <= 1) ".png" else ext;
-    const out = try allocator.dupeZ(u8, chosen);
+    const out = try allocator.dupeSentinel(u8, chosen, 0);
     // Normalise to lowercase so a `.PNG` tileset resolves the same decoder
     // as `.png` (the image loaders dispatch on a lowercase file type).
     for (out) |*c| c.* = std.ascii.toLower(c.*);

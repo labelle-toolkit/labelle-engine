@@ -208,7 +208,7 @@ pub fn deserialize(comptime T: type, value: Value, allocator: std.mem.Allocator)
     }
 
     // EnumSet-like types
-    if (info == .@"struct" and @hasDecl(T, "initEmpty") and @hasDecl(T, "insert")) {
+    if (info == .@"struct" and comptime isEnumSetLike(T)) {
         return deserializeEnumSet(T, value);
     }
 
@@ -265,22 +265,21 @@ fn valueToInt(comptime T: type, value: Value) ?T {
 
 fn deserializeStruct(comptime T: type, value: Value, allocator: std.mem.Allocator) ?T {
     const obj = value.asObject() orelse return null;
-    const fields = @typeInfo(T).@"struct".fields;
     var result: T = undefined;
 
-    inline for (fields) |field| {
-        if (obj.get(field.name)) |field_val| {
-            if (deserialize(field.type, field_val, allocator)) |v| {
-                @field(result, field.name) = v;
-            } else if (field.default_value_ptr) |ptr| {
-                const default = @as(*const field.type, @ptrCast(@alignCast(ptr)));
-                @field(result, field.name) = default.*;
+    inline for (@typeInfo(T).@"struct".field_names, @typeInfo(T).@"struct".field_types, @typeInfo(T).@"struct".field_attrs) |field_name, field_type, field_attrs| {
+        if (obj.get(field_name)) |field_val| {
+            if (deserialize(field_type, field_val, allocator)) |v| {
+                @field(result, field_name) = v;
+            } else if (field_attrs.default_value_ptr) |ptr| {
+                const default = @as(*const field_type, @ptrCast(@alignCast(ptr)));
+                @field(result, field_name) = default.*;
             } else {
                 return null;
             }
-        } else if (field.default_value_ptr) |ptr| {
-            const default = @as(*const field.type, @ptrCast(@alignCast(ptr)));
-            @field(result, field.name) = default.*;
+        } else if (field_attrs.default_value_ptr) |ptr| {
+            const default = @as(*const field_type, @ptrCast(@alignCast(ptr)));
+            @field(result, field_name) = default.*;
         } else {
             return null;
         }
@@ -294,13 +293,13 @@ fn deserializeTaggedUnion(comptime T: type, value: Value, allocator: std.mem.All
     if (obj.entries.len != 1) return null;
     const entry = obj.entries[0];
 
-    inline for (@typeInfo(T).@"union".fields) |field| {
-        if (std.mem.eql(u8, entry.key, field.name)) {
-            if (field.type == void) {
-                return @unionInit(T, field.name, {});
+    inline for (@typeInfo(T).@"union".field_names, @typeInfo(T).@"union".field_types) |field_name, field_type| {
+        if (std.mem.eql(u8, entry.key, field_name)) {
+            if (field_type == void) {
+                return @unionInit(T, field_name, {});
             }
-            if (deserialize(field.type, entry.value, allocator)) |payload| {
-                return @unionInit(T, field.name, payload);
+            if (deserialize(field_type, entry.value, allocator)) |payload| {
+                return @unionInit(T, field_name, payload);
             }
             return null;
         }
@@ -319,9 +318,19 @@ fn deserializeTaggedUnion(comptime T: type, value: Value, allocator: std.mem.All
 /// struct's `default_value_ptr` fallback fire, or — if the field is
 /// required — fails the load with a diagnostic at scene-load time.
 /// See issue #497.
+/// `std.EnumSet`-shaped: an empty value, a `Key` enum and `insert(key)`.
+/// Zig 0.17 renamed `EnumSet.initEmpty()` to the `EnumSet.empty` decl; a
+/// project type that still spells it `initEmpty()` keeps working. `Key` is
+/// required so that unrelated std containers that also have `empty` and
+/// `insert` (e.g. `ArrayList`) are not mistaken for a set.
+fn isEnumSetLike(comptime T: type) bool {
+    return @hasDecl(T, "insert") and @hasDecl(T, "Key") and
+        (@hasDecl(T, "empty") or @hasDecl(T, "initEmpty"));
+}
+
 fn deserializeEnumSet(comptime T: type, value: Value) ?T {
     const obj = value.asObject() orelse return null;
-    var set = T.initEmpty();
+    var set: T = if (@hasDecl(T, "empty")) T.empty else T.initEmpty();
     for (obj.entries) |entry| {
         const is_true = entry.value.asBool() orelse return null;
         const key = std.meta.stringToEnum(T.Key, entry.key) orelse return null;

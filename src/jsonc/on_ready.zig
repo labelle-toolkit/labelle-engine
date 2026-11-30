@@ -101,10 +101,10 @@ pub fn OnReady(comptime GameType: type, comptime Components: type) type {
                 if (std.mem.eql(u8, comp_name, cn)) {
                     const T = Components.getType(cn);
                     if (game.ecs_backend.getComponent(entity, T)) |comp| {
-                        inline for (@typeInfo(T).@"struct".fields) |field| {
-                            if (std.mem.eql(u8, field.name, field_name)) {
-                                if (field.type == []const u64) {
-                                    @field(comp, field.name) = ids;
+                        inline for (@typeInfo(T).@"struct".field_names, @typeInfo(T).@"struct".field_types) |sf_name, sf_type| {
+                            if (std.mem.eql(u8, sf_name, field_name)) {
+                                if (sf_type == []const u64) {
+                                    @field(comp, sf_name) = ids;
                                 }
                             }
                         }

@@ -17,7 +17,7 @@ const shm = engine.preview_mode_mod.preview_shm;
 // POSIX-only harness — Windows port (#551) skips every test in this
 // file via `skipIfWindows()`. Same shim shape as
 // preview_handshake_test / preview_mode_test.
-const is_windows = @import("builtin").os.tag == .windows;
+const is_windows = @import("builtin").target.os.tag == .windows;
 
 fn skipIfWindows() !void {
     if (is_windows) return error.SkipZigTest;
@@ -66,7 +66,7 @@ const nanosleep = posix_externs.nanosleep;
 const clock_gettime = posix_externs.clock_gettime;
 
 fn nowMs() i64 {
-    const CLOCK_MONOTONIC: c_int = if (@import("builtin").os.tag.isDarwin()) 6 else 1;
+    const CLOCK_MONOTONIC: c_int = if (@import("builtin").target.os.tag.isDarwin()) 6 else 1;
     var ts: Timespec = undefined;
     _ = clock_gettime(CLOCK_MONOTONIC, &ts);
     return @as(i64, ts.sec) * 1000 + @divTrunc(@as(i64, ts.nsec), 1_000_000);
@@ -106,7 +106,7 @@ const LoopbackHarness = struct {
     }
 
     fn hostPort(self: *LoopbackHarness, buf: []u8) ![]const u8 {
-        return std.fmt.bufPrint(buf, "127.0.0.1:{d}", .{self.port});
+        return std.mem.print(buf, "127.0.0.1:{d}", .{self.port});
     }
 
     fn accept(self: *LoopbackHarness) !void {
@@ -192,7 +192,7 @@ fn readOffer(h: *LoopbackHarness) !Offer {
     const parsed = try std.json.parseFromSliceLeaky(Parsed, arena.allocator(), line, .{});
     try std.testing.expectEqualStrings("frame_offer", parsed.kind);
     // shm_name needs to outlive the arena — caller owns the dupe.
-    const dup = try std.testing.allocator.dupeZ(u8, parsed.shm_name);
+    const dup = try std.testing.allocator.dupeSentinel(u8, parsed.shm_name, 0);
     return .{
         .shm_name = dup,
         .width = parsed.width,

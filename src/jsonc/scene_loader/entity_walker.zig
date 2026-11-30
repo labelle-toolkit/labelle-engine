@@ -528,9 +528,9 @@ pub fn EntityWalker(comptime GameType: type, comptime Components: type, comptime
             for (sc.entries) |e| {
                 var kbuf: [256]u8 = undefined;
                 const k = if (e.value == .null_value)
-                    std.fmt.bufPrint(&kbuf, "noop-removal:{s}", .{e.key}) catch continue
+                    std.mem.print(&kbuf, "noop-removal:{s}", .{e.key}) catch continue
                 else
-                    std.fmt.bufPrint(&kbuf, "override-root-attach:{s}:{s}", .{ pname, e.key }) catch continue;
+                    std.mem.print(&kbuf, "override-root-attach:{s}:{s}", .{ pname, e.key }) catch continue;
                 if (!uf.alreadyWarnedKey(k)) {
                     any_unwarned = true;
                     break;
@@ -578,7 +578,7 @@ pub fn EntityWalker(comptime GameType: type, comptime Components: type, comptime
                     continue;
                 }
                 var buf: [256]u8 = undefined;
-                const dedup = std.fmt.bufPrint(&buf, "override-root-attach:{s}:{s}", .{ pname, e.key }) catch continue;
+                const dedup = std.mem.print(&buf, "override-root-attach:{s}:{s}", .{ pname, e.key }) catch continue;
                 if (e.value == .null_value) {
                     uf.warnOnceKey(
                         game.log,

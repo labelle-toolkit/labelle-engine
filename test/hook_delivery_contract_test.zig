@@ -688,7 +688,7 @@ const D10Bridge = engine.JsoncSceneBridge(engine.Game, D10Components);
 fn d10TmpPath(tmp_dir: *std.testing.TmpDir, sub: []const u8) ![]const u8 {
     var buf: [std.fs.max_path_bytes]u8 = undefined;
     const len = try tmp_dir.dir.realPath(std.testing.io, &buf);
-    return std.fmt.allocPrint(testing.allocator, "{s}/{s}", .{ buf[0..len], sub });
+    return testing.allocator.print("{s}/{s}", .{ buf[0..len], sub });
 }
 
 test "D10: onReady of an EARLIER entity has already run when a LATER one fails the load (#805)" {

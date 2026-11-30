@@ -22,7 +22,7 @@ pub const GizmoComponent = @import("labelle-core").GizmoComponent;
 pub fn GizmoRegistry(comptime gizmo_map: anytype) type {
     return struct {
         const GizmoMap = @TypeOf(gizmo_map);
-        pub const fields = @typeInfo(GizmoMap).@"struct".fields;
+        pub const field_names = @typeInfo(GizmoMap).@"struct".field_names;
 
         pub fn has(comptime name: []const u8) bool {
             return @hasField(GizmoMap, name);

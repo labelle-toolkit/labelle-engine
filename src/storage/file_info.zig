@@ -22,14 +22,14 @@ pub const Info = struct {
 
 pub const Error = error{ FileNotFound, AccessDenied, SymLinkLoop, NameTooLong, Unexpected };
 
-const use_fstatat = builtin.os.tag == .linux and switch (builtin.cpu.arch) {
+const use_fstatat = builtin.target.os.tag == .linux and switch (builtin.target.cpu.arch) {
     .aarch64, .x86_64 => true,
     else => false,
 };
 
 /// The kernel's `struct stat` (`newfstatat`): asm-generic on arm64,
 /// `arch/x86/include/uapi/asm/stat.h` on x86_64.
-const KernelStat = switch (builtin.cpu.arch) {
+const KernelStat = switch (builtin.target.cpu.arch) {
     .aarch64 => extern struct {
         dev: u64,
         ino: u64,
@@ -98,7 +98,7 @@ pub fn ofFile(io: std.Io, file: std.Io.File) Error!Info {
 fn fstatat(dirfd: linux.fd_t, path: [*:0]const u8, flags: u32) Error!Info {
     var st: KernelStat = undefined;
     while (true) {
-        const rc = linux.syscall4(.fstatat64, @as(usize, @bitCast(@as(isize, dirfd))), @intFromPtr(path), @intFromPtr(&st), flags);
+        const rc = linux.syscall4(.newfstatat, @as(usize, @bitCast(@as(isize, dirfd))), @intFromPtr(path), @intFromPtr(&st), flags);
         switch (linux.errno(rc)) {
             .SUCCESS => return .{
                 .kind = kindOf(st.mode),

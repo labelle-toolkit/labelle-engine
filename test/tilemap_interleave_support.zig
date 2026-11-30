@@ -114,7 +114,7 @@ pub const LayerEnum = enum {
 
 pub const sentinel_base: u32 = 90000;
 pub fn layerSentinel(comptime l: LayerEnum) u32 {
-    return sentinel_base + @intFromEnum(l);
+    return sentinel_base + @backingInt(l);
 }
 
 /// Minimal world camera mirroring gfx's `CameraWith` begin/end + getViewport.
@@ -184,7 +184,7 @@ pub const HookRender = struct {
     textures: std.AutoHashMapUnmanaged(u32, MockBackend.Texture) = .empty,
     next_id: u32 = 1,
     render_count: usize = 0,
-    cameras: [4]MockCamera = [_]MockCamera{.{}} ** 4,
+    cameras: [4]MockCamera = @splat(.{}),
     /// Number of active cameras the render loop iterates (split-screen).
     active_cameras: u8 = 1,
     screen_height: f32 = 600,
@@ -397,7 +397,7 @@ pub fn buildFullTmx(alloc: std.mem.Allocator, w: u32, h: u32, layer_names: []con
     var list: std.ArrayListUnmanaged(u8) = .empty;
     errdefer list.deinit(alloc);
 
-    const header = try std.fmt.allocPrint(alloc,
+    const header = try alloc.print(
         \\<?xml version="1.0" encoding="UTF-8"?>
         \\<map version="1.10" orientation="orthogonal" width="{d}" height="{d}" tilewidth="16" tileheight="16">
         \\ <tileset firstgid="1" name="test_tiles" tilewidth="16" tileheight="16" columns="4" tilecount="8">
@@ -409,7 +409,7 @@ pub fn buildFullTmx(alloc: std.mem.Allocator, w: u32, h: u32, layer_names: []con
     try list.appendSlice(alloc, header);
 
     for (layer_names) |name| {
-        const lh = try std.fmt.allocPrint(alloc, " <layer name=\"{s}\" width=\"{d}\" height=\"{d}\">\n  <data encoding=\"csv\">\n", .{ name, w, h });
+        const lh = try alloc.print(" <layer name=\"{s}\" width=\"{d}\" height=\"{d}\">\n  <data encoding=\"csv\">\n", .{ name, w, h });
         defer alloc.free(lh);
         try list.appendSlice(alloc, lh);
         var row: u32 = 0;

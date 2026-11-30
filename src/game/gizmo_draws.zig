@@ -38,7 +38,7 @@ pub fn GizmoState(comptime Entity: type) type {
         text_spans: std.ArrayListUnmanaged(GizmoTextSpan) = .empty,
         selected: std.AutoHashMap(Entity, void),
         /// Per-category enable/disable. Index 0 = "all" (always enabled by default).
-        category_enabled: [MAX_GIZMO_CATEGORIES]bool = [_]bool{true} ** MAX_GIZMO_CATEGORIES,
+        category_enabled: [MAX_GIZMO_CATEGORIES]bool = @splat(true),
 
         pub fn init(allocator: std.mem.Allocator) Self {
             return .{ .selected = std.AutoHashMap(Entity, void).init(allocator) };

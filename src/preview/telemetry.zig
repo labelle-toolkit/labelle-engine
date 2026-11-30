@@ -282,7 +282,7 @@ fn writeBinaryFrame(
     const total = 1 + 1 + 4 + payload.len;
     const framed = try alloc.alloc(u8, total);
     framed[0] = binary_magic;
-    framed[1] = @intFromEnum(kind);
+    framed[1] = @backingInt(kind);
     std.mem.writeInt(u32, framed[2..6], @intCast(payload.len), .little);
     @memcpy(framed[6..total], payload);
     var off: usize = 0;

@@ -18,7 +18,7 @@ const preview = engine.preview_mode_mod;
 // bindings on POSIX; on Windows we provide no-op stubs so the
 // cross-compile doesn't try to resolve `read`/`write`/`close` against
 // the wrong fd type.
-const is_windows = @import("builtin").os.tag == .windows;
+const is_windows = @import("builtin").target.os.tag == .windows;
 
 fn skipIfWindows() !void {
     if (is_windows) return error.SkipZigTest;
@@ -80,7 +80,7 @@ const LoopbackHarness = struct {
     }
 
     fn hostPort(self: *LoopbackHarness, buf: []u8) ![]const u8 {
-        return std.fmt.bufPrint(buf, "127.0.0.1:{d}", .{self.port});
+        return std.mem.print(buf, "127.0.0.1:{d}", .{self.port});
     }
 
     fn accept(self: *LoopbackHarness) !void {
@@ -134,7 +134,7 @@ extern "c" fn nanosleep(req: *const Timespec, rem: ?*Timespec) c_int;
 extern "c" fn clock_gettime(clk: c_int, tp: *Timespec) c_int;
 
 fn nowMs() i64 {
-    const CLOCK_MONOTONIC: c_int = if (@import("builtin").os.tag.isDarwin()) 6 else 1;
+    const CLOCK_MONOTONIC: c_int = if (@import("builtin").target.os.tag.isDarwin()) 6 else 1;
     var ts: Timespec = undefined;
     _ = clock_gettime(CLOCK_MONOTONIC, &ts);
     return @as(i64, ts.sec) * 1000 + @divTrunc(@as(i64, ts.nsec), 1_000_000);

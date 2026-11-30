@@ -34,7 +34,7 @@ const CacheEvents = union(enum) {
 // Receiver for the buffered drain. Records what actually got delivered.
 const Recorder = struct {
     delivered: usize = 0,
-    slots: [32]u32 = [_]u32{0} ** 32,
+    slots: [32]u32 = @splat(0),
 
     pub fn inventory_changed(self: *Recorder, info: anytype) void {
         if (self.delivered < self.slots.len) self.slots[self.delivered] = info.slot;

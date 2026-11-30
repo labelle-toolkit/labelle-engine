@@ -15,9 +15,7 @@ pub fn Mixin(comptime Game: type) type {
     const Entity = Game.EntityType;
     const EcsImpl = Game.EcsBackend;
     const World = Game.World;
-    const TombstoneEntry = Game.TombstoneEntry;
-    const tombstone_size = Game.tombstone_size;
-    const is_debug = builtin.mode == .Debug;
+    const is_debug = builtin.mode == .debug;
 
     return struct {
         /// Create a new named world. The world is inactive (stored in the map).
@@ -157,7 +155,7 @@ pub fn Mixin(comptime Game: type) type {
             self.bumpRoster();
             // Clear tombstones — old entity IDs are meaningless after ECS reset
             if (comptime is_debug) {
-                self.tombstones = [_]?TombstoneEntry{null} ** tombstone_size;
+                self.tombstones = @splat(null);
                 self.tombstone_cursor = 0;
             }
 

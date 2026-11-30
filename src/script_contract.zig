@@ -1275,20 +1275,20 @@ fn isSubscribed(name: []const u8) bool {
 fn jsonRoundTrips(comptime T: type) bool {
     return switch (@typeInfo(T)) {
         .bool, .int, .float, .void => true,
-        .@"enum" => |e| e.is_exhaustive,
+        .@"enum" => |e| e.mode == .exhaustive,
         .optional => |o| jsonRoundTrips(o.child),
         .array => |a| jsonRoundTrips(a.child),
         .pointer => |p| p.size == .slice and jsonRoundTrips(p.child),
         .@"struct" => |s| blk: {
-            for (s.fields) |f| {
-                if (!jsonRoundTrips(f.type)) break :blk false;
+            for (s.field_types) |FieldT| {
+                if (!jsonRoundTrips(FieldT)) break :blk false;
             }
             break :blk true;
         },
         .@"union" => |u| blk: {
             if (u.tag_type == null) break :blk false;
-            for (u.fields) |f| {
-                if (f.type != void and !jsonRoundTrips(f.type)) break :blk false;
+            for (u.field_types) |FieldT| {
+                if (FieldT != void and !jsonRoundTrips(FieldT)) break :blk false;
             }
             break :blk true;
         },
@@ -1311,7 +1311,7 @@ fn enqueueEvent(alloc: std.mem.Allocator, name: []const u8, data: anytype) void 
 }
 
 fn appendInboxEntry(alloc: std.mem.Allocator, name: []const u8, payload: []const u8) void {
-    const entry = std.fmt.allocPrint(alloc, "{s} {s}", .{ name, payload }) catch return;
+    const entry = alloc.print("{s} {s}", .{ name, payload }) catch return;
     inbox.append(alloc, entry) catch alloc.free(entry);
 }
 
@@ -1432,12 +1432,12 @@ fn Holder(comptime GP: type) type {
                 if (!std.mem.eql(u8, n, "Name") and !std.mem.eql(u8, n, "Tag")) continue;
                 const T = Components.getType(n);
                 if (@typeInfo(T) != .@"struct") continue;
-                for (@typeInfo(T).@"struct".fields) |f| {
-                    if (f.type != []const u8) continue;
-                    if (std.mem.eql(u8, f.name, "name") or
-                        std.mem.eql(u8, f.name, "value") or
-                        std.mem.eql(u8, f.name, "tag"))
-                        break :blk .{ .T = T, .field = f.name };
+                for (@typeInfo(T).@"struct".field_names, @typeInfo(T).@"struct".field_types) |f_name, f_type| {
+                    if (f_type != []const u8) continue;
+                    if (std.mem.eql(u8, f_name, "name") or
+                        std.mem.eql(u8, f_name, "value") or
+                        std.mem.eql(u8, f_name, "tag"))
+                        break :blk .{ .T = T, .field = f_name };
                 }
             }
             break :blk null;
@@ -2383,10 +2383,9 @@ fn Holder(comptime GP: type) type {
             // Event-less game: the union check folds the whole body to
             // `-1` at comptime (the documented `GameEvents` gate).
             if (comptime !gameHasEventsUnion(G)) return -1;
-            const fields = comptime @typeInfo(G.GameEvents).@"union".fields;
-            inline for (fields) |f| {
-                if (std.mem.eql(u8, name, f.name)) {
-                    if (comptime f.type == void) {
+            inline for (@typeInfo(G.GameEvents).@"union".field_names, @typeInfo(G.GameEvents).@"union".field_types) |f_name, f_type| {
+                if (std.mem.eql(u8, name, f_name)) {
+                    if (comptime f_type == void) {
                         // No payload struct exists for std.json to
                         // validate against, so the accept set is pinned
                         // explicitly (and documented in the export doc
@@ -2397,7 +2396,7 @@ fn Holder(comptime GP: type) type {
                         // buffered.
                         if (!std.mem.eql(u8, json, "{}") and !std.mem.eql(u8, json, "null"))
                             return -1;
-                        game.emit(@unionInit(G.GameEvents, f.name, {}));
+                        game.emit(@unionInit(G.GameEvents, f_name, {}));
                         return 0;
                     }
                     // Payload slices live in the ACTIVE emit arena,
@@ -2411,12 +2410,12 @@ fn Holder(comptime GP: type) type {
                     // caller's transient json.
                     const arena = if (emit_arenas[emit_active]) |*a| a.allocator() else return -1;
                     const payload = std.json.parseFromSliceLeaky(
-                        f.type,
+                        f_type,
                         arena,
                         json,
                         .{ .ignore_unknown_fields = true, .allocate = .alloc_always },
                     ) catch return -1;
-                    game.emit(@unionInit(G.GameEvents, f.name, payload));
+                    game.emit(@unionInit(G.GameEvents, f_name, payload));
                     return 0;
                 }
             }
@@ -2590,10 +2589,10 @@ fn Holder(comptime GP: type) type {
         fn writeFilteredJson(comp: anytype, w: *std.Io.Writer) std.Io.Writer.Error!void {
             var jw: std.json.Stringify = .{ .writer = w };
             try jw.beginObject();
-            inline for (@typeInfo(@TypeOf(comp)).@"struct".fields) |f| {
-                if (comptime jsonRoundTrips(f.type)) {
-                    try jw.objectField(f.name);
-                    try jw.write(@field(comp, f.name));
+            inline for (@typeInfo(@TypeOf(comp)).@"struct".field_names, @typeInfo(@TypeOf(comp)).@"struct".field_types) |f_name, f_type| {
+                if (comptime jsonRoundTrips(f_type)) {
+                    try jw.objectField(f_name);
+                    try jw.write(@field(comp, f_name));
                 }
             }
             try jw.endObject();
@@ -2623,23 +2622,22 @@ fn Holder(comptime GP: type) type {
                 if (out.len >= 1) out[0] = 0xFF;
                 return 1;
             }
-            const fields = @typeInfo(T).@"struct".fields;
             // Count-then-write: size the whole record so an over-cap value
             // never scribbles a partial write (the get's all-or-nothing).
             var required: usize = 1; // field_count byte
-            inline for (fields) |f| {
-                required += 1 + f.name.len + comptime packedFieldValueSize(f.type);
+            inline for (@typeInfo(T).@"struct".field_names, @typeInfo(T).@"struct".field_types) |f_name, f_type| {
+                required += 1 + f_name.len + comptime packedFieldValueSize(f_type);
             }
             if (required > out.len) return required;
             var pos: usize = 0;
-            out[pos] = @intCast(fields.len);
+            out[pos] = @intCast(@typeInfo(T).@"struct".field_names.len);
             pos += 1;
-            inline for (fields) |f| {
-                out[pos] = @intCast(f.name.len);
+            inline for (@typeInfo(T).@"struct".field_names, @typeInfo(T).@"struct".field_types) |f_name, f_type| {
+                out[pos] = @intCast(f_name.len);
                 pos += 1;
-                @memcpy(out[pos..][0..f.name.len], f.name);
-                pos += f.name.len;
-                pos += writePackedValue(f.type, @field(value, f.name), out[pos..]);
+                @memcpy(out[pos..][0..f_name.len], f_name);
+                pos += f_name.len;
+                pos += writePackedValue(f_type, @field(value, f_name), out[pos..]);
             }
             return required;
         }
@@ -2672,11 +2670,11 @@ fn Holder(comptime GP: type) type {
                 if (pos + val_size > buf.len) return false;
                 const val_bytes = buf[pos..][0..val_size];
                 pos += val_size;
-                inline for (@typeInfo(T).@"struct".fields) |f| {
-                    if (comptime isPackableScalar(f.type)) {
-                        if (std.mem.eql(u8, fname, f.name)) {
-                            @field(ptr.*, f.name) =
-                                coercePacked(f.type, tag, val_bytes) orelse return false;
+                inline for (@typeInfo(T).@"struct".field_names, @typeInfo(T).@"struct".field_types) |f_name, f_type| {
+                    if (comptime isPackableScalar(f_type)) {
+                        if (std.mem.eql(u8, fname, f_name)) {
+                            @field(ptr.*, f_name) =
+                                coercePacked(f_type, tag, val_bytes) orelse return false;
                         }
                     }
                 }
@@ -2713,11 +2711,10 @@ fn Holder(comptime GP: type) type {
 /// sentinel / JSON path — never a runtime `@intCast` panic in `packInto`.
 fn isPackableStruct(comptime T: type) bool {
     if (@typeInfo(T) != .@"struct") return false;
-    const fields = @typeInfo(T).@"struct".fields;
-    if (fields.len >= 255) return false;
-    inline for (fields) |f| {
-        if (f.name.len > 255) return false;
-        if (!isPackableScalar(f.type)) return false;
+    if (@typeInfo(T).@"struct".field_names.len >= 255) return false;
+    inline for (@typeInfo(T).@"struct".field_names, @typeInfo(T).@"struct".field_types) |f_name, f_type| {
+        if (f_name.len > 255) return false;
+        if (!isPackableScalar(f_type)) return false;
     }
     return true;
 }
@@ -2726,8 +2723,8 @@ fn isPackableStruct(comptime T: type) bool {
 /// the packed SET path (REPLACE semantics start from defaults).
 fn packableStruct(comptime T: type) bool {
     if (!isPackableStruct(T)) return false;
-    inline for (@typeInfo(T).@"struct".fields) |f| {
-        if (f.default_value_ptr == null) return false;
+    inline for (@typeInfo(T).@"struct".field_attrs) |f_attrs| {
+        if (f_attrs.default_value_ptr == null) return false;
     }
     return true;
 }
@@ -2915,8 +2912,8 @@ fn coercePacked(comptime T: type, tag: u8, bytes: []const u8) ?T {
 /// are skipped by both stream directions and don't disqualify.
 fn batchEligible(comptime T: type) bool {
     if (@typeInfo(T) != .@"struct") return true;
-    inline for (@typeInfo(T).@"struct".fields) |f| {
-        if (@typeInfo(f.type) == .int) return false;
+    inline for (@typeInfo(T).@"struct".field_types) |f_type| {
+        if (@typeInfo(f_type) == .int) return false;
     }
     return true;
 }
@@ -2937,11 +2934,11 @@ fn writeBatchCount0(out: []u8) usize {
 /// exact (snprintf-style); the write itself is guarded by room.
 fn packFloatsInto(comptime T: type, value: T, out: []u8, pos: *usize) void {
     if (comptime @typeInfo(T) != .@"struct") return;
-    inline for (@typeInfo(T).@"struct".fields) |f| {
-        const maybe: ?f32 = switch (@typeInfo(f.type)) {
-            .float => @floatCast(@field(value, f.name)),
-            .int => @floatFromInt(@field(value, f.name)),
-            .bool => if (@field(value, f.name)) @as(f32, 1) else @as(f32, 0),
+    inline for (@typeInfo(T).@"struct".field_names, @typeInfo(T).@"struct".field_types) |f_name, f_type| {
+        const maybe: ?f32 = switch (@typeInfo(f_type)) {
+            .float => @floatCast(@field(value, f_name)),
+            .int => @floatFromInt(@field(value, f_name)),
+            .bool => if (@field(value, f_name)) @as(f32, 1) else @as(f32, 0),
             else => null,
         };
         if (maybe) |fv| {
@@ -2966,13 +2963,13 @@ fn packFloatsInto(comptime T: type, value: T, out: []u8, pos: *usize) void {
 /// NaN/Inf/out-of-range script float.
 fn readFloatsFrom(comptime T: type, ptr: *T, buf: []const u8, pos: *usize) bool {
     if (comptime @typeInfo(T) != .@"struct") return true;
-    inline for (@typeInfo(T).@"struct".fields) |f| {
-        switch (@typeInfo(f.type)) {
+    inline for (@typeInfo(T).@"struct".field_names, @typeInfo(T).@"struct".field_types) |f_name, f_type| {
+        switch (@typeInfo(f_type)) {
             .float, .bool => {
                 if (pos.* + 4 > buf.len) return false;
                 const fv: f32 = @bitCast(std.mem.readInt(u32, buf[pos.*..][0..4], .little));
                 pos.* += 4;
-                @field(ptr.*, f.name) = switch (@typeInfo(f.type)) {
+                @field(ptr.*, f_name) = switch (@typeInfo(f_type)) {
                     .float => @floatCast(fv),
                     .bool => fv != 0,
                     else => unreachable,
@@ -2992,8 +2989,8 @@ fn readFloatsFrom(comptime T: type, ptr: *T, buf: []const u8, pos: *usize) bool 
 fn streamBytes(comptime T: type) usize {
     if (@typeInfo(T) != .@"struct") return 0;
     var n: usize = 0;
-    inline for (@typeInfo(T).@"struct".fields) |f| {
-        switch (@typeInfo(f.type)) {
+    inline for (@typeInfo(T).@"struct".field_types) |f_type| {
+        switch (@typeInfo(f_type)) {
             .float, .int, .bool => n += 4,
             else => {},
         }
@@ -3033,6 +3030,6 @@ fn appendLit(buf: []u8, cur: *usize, lit: []const u8) error{NoSpace}!void {
 }
 
 fn appendFmt(buf: []u8, cur: *usize, comptime fmt: []const u8, args: anytype) error{NoSpace}!void {
-    const written = std.fmt.bufPrint(buf[cur.*..], fmt, args) catch return error.NoSpace;
+    const written = std.mem.print(buf[cur.*..], fmt, args) catch return error.NoSpace;
     cur.* += written.len;
 }

@@ -118,7 +118,7 @@ pub fn Mixin(comptime Game: type) type {
                 const released_wanted = comptime engineEventWanted("engine__key_released");
                 for (std.enums.values(input_types.KeyboardKey)) |k| {
                     if (k == .key_null) continue; // sentinel, not a real key
-                    const code: u32 = @intCast(@intFromEnum(k));
+                    const code: u32 = @intCast(@backingInt(k));
                     if (pressed_wanted and Game.Input.isKeyPressed(code))
                         self.emitEngineEvent("engine__key_pressed", .{ .key = code });
                     if (released_wanted and Game.Input.isKeyReleased(code))
@@ -131,7 +131,7 @@ pub fn Mixin(comptime Game: type) type {
                 const pressed_wanted = comptime engineEventWanted("engine__mouse_button_pressed");
                 const released_wanted = comptime engineEventWanted("engine__mouse_button_released");
                 for (std.enums.values(input_types.MouseButton)) |b| {
-                    const code: u32 = @intCast(@intFromEnum(b));
+                    const code: u32 = @intCast(@backingInt(b));
                     if (pressed_wanted and Game.Input.isMouseButtonPressed(code))
                         self.emitEngineEvent("engine__mouse_button_pressed", .{
                             .button = code,

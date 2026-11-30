@@ -77,10 +77,9 @@ pub fn ComponentRegistry(comptime component_map: anytype) type {
 
         pub fn names() []const []const u8 {
             comptime {
-                const fields = @typeInfo(@TypeOf(component_map)).@"struct".fields;
-                var result: [fields.len][]const u8 = undefined;
-                for (fields, 0..) |f, i| {
-                    result[i] = f.name;
+                var result: [@typeInfo(@TypeOf(component_map)).@"struct".field_names.len][]const u8 = undefined;
+                for (@typeInfo(@TypeOf(component_map)).@"struct".field_names, 0..) |f_name, i| {
+                    result[i] = f_name;
                 }
                 return &result;
             }
@@ -116,8 +115,8 @@ pub fn ComponentRegistryMulti(comptime component_maps: anytype) type {
             // names against a many-map registry drives this walk O(maps) per
             // name and overruns the default 1000-branch budget. Free at runtime.
             @setEvalBranchQuota(1_000_000);
-            inline for (maps_info.@"struct".fields) |field| {
-                const Map = @field(component_maps, field.name);
+            inline for (maps_info.@"struct".field_names) |field_name| {
+                const Map = @field(component_maps, field_name);
                 if (@hasField(@TypeOf(Map), name)) return true;
             }
             return false;
@@ -125,8 +124,8 @@ pub fn ComponentRegistryMulti(comptime component_maps: anytype) type {
 
         pub fn getType(comptime name: []const u8) type {
             @setEvalBranchQuota(1_000_000); // see `has` (#795)
-            inline for (maps_info.@"struct".fields) |field| {
-                const Map = @field(component_maps, field.name);
+            inline for (maps_info.@"struct".field_names) |field_name| {
+                const Map = @field(component_maps, field_name);
                 if (@hasField(@TypeOf(Map), name)) {
                     return @field(Map, name);
                 }
@@ -139,9 +138,9 @@ pub fn ComponentRegistryMulti(comptime component_maps: anytype) type {
         /// unique within a single map, so an earlier hit is the only way a name
         /// can be a duplicate.
         fn nameInEarlierMap(comptime up_to: usize, comptime name: []const u8) bool {
-            inline for (maps_info.@"struct".fields, 0..) |field, mi| {
+            inline for (maps_info.@"struct".field_names, 0..) |field_name, mi| {
                 if (mi >= up_to) break;
-                const Map = @field(component_maps, field.name);
+                const Map = @field(component_maps, field_name);
                 if (@hasField(@TypeOf(Map), name)) return true;
             }
             return false;
@@ -160,21 +159,21 @@ pub fn ComponentRegistryMulti(comptime component_maps: anytype) type {
             @setEvalBranchQuota(1_000_000);
             // First pass: count the unique names.
             var count: usize = 0;
-            for (maps_info.@"struct".fields, 0..) |field, mi| {
-                const Map = @field(component_maps, field.name);
-                for (@typeInfo(@TypeOf(Map)).@"struct".fields) |f| {
-                    if (!nameInEarlierMap(mi, f.name)) count += 1;
+            for (maps_info.@"struct".field_names, 0..) |field_name, mi| {
+                const Map = @field(component_maps, field_name);
+                for (@typeInfo(@TypeOf(Map)).@"struct".field_names) |f_name| {
+                    if (!nameInEarlierMap(mi, f_name)) count += 1;
                 }
             }
 
             // Second pass: collect them.
             var buf: [count][]const u8 = undefined;
             var idx: usize = 0;
-            for (maps_info.@"struct".fields, 0..) |field, mi| {
-                const Map = @field(component_maps, field.name);
-                for (@typeInfo(@TypeOf(Map)).@"struct".fields) |f| {
-                    if (!nameInEarlierMap(mi, f.name)) {
-                        buf[idx] = f.name;
+            for (maps_info.@"struct".field_names, 0..) |field_name, mi| {
+                const Map = @field(component_maps, field_name);
+                for (@typeInfo(@TypeOf(Map)).@"struct".field_names) |f_name| {
+                    if (!nameInEarlierMap(mi, f_name)) {
+                        buf[idx] = f_name;
                         idx += 1;
                     }
                 }
@@ -219,8 +218,8 @@ pub fn ComponentRegistryWithPlugins(comptime local_map: anytype, comptime plugin
             // budget. Free at runtime.
             @setEvalBranchQuota(1_000_000);
             if (@hasField(@TypeOf(local_map), name)) return true;
-            inline for (plugins_info.@"struct".fields) |field| {
-                const mod = @field(plugin_modules, field.name);
+            inline for (plugins_info.@"struct".field_names) |field_name| {
+                const mod = @field(plugin_modules, field_name);
                 if (@hasDecl(mod, "Components")) {
                     if (@hasDecl(@field(mod, "Components"), name)) return true;
                 }
@@ -233,8 +232,8 @@ pub fn ComponentRegistryWithPlugins(comptime local_map: anytype, comptime plugin
             if (@hasField(@TypeOf(local_map), name)) {
                 return @field(local_map, name);
             }
-            inline for (plugins_info.@"struct".fields) |field| {
-                const mod = @field(plugin_modules, field.name);
+            inline for (plugins_info.@"struct".field_names) |field_name| {
+                const mod = @field(plugin_modules, field_name);
                 if (@hasDecl(mod, "Components")) {
                     const Comps = @field(mod, "Components");
                     if (@hasDecl(Comps, name)) {
@@ -255,17 +254,17 @@ pub fn ComponentRegistryWithPlugins(comptime local_map: anytype, comptime plugin
                 var count: usize = 0;
 
                 // Count local components
-                for (@typeInfo(@TypeOf(local_map)).@"struct".fields) |_| {
+                for (@typeInfo(@TypeOf(local_map)).@"struct".field_names) |_| {
                     count += 1;
                 }
 
                 // Count plugin components (skip duplicates with local)
-                for (plugins_info.@"struct".fields) |field| {
-                    const mod = @field(plugin_modules, field.name);
+                for (plugins_info.@"struct".field_names) |field_name| {
+                    const mod = @field(plugin_modules, field_name);
                     if (@hasDecl(mod, "Components")) {
                         const Comps = @field(mod, "Components");
-                        for (@typeInfo(Comps).@"struct".decls) |decl| {
-                            if (!@hasField(@TypeOf(local_map), decl.name)) {
+                        for (@typeInfo(Comps).@"struct".decl_names) |decl_name| {
+                            if (!@hasField(@TypeOf(local_map), decl_name)) {
                                 count += 1;
                             }
                         }
@@ -275,18 +274,18 @@ pub fn ComponentRegistryWithPlugins(comptime local_map: anytype, comptime plugin
                 var result: [count][]const u8 = undefined;
                 var idx: usize = 0;
 
-                for (@typeInfo(@TypeOf(local_map)).@"struct".fields) |f| {
-                    result[idx] = f.name;
+                for (@typeInfo(@TypeOf(local_map)).@"struct".field_names) |f_name| {
+                    result[idx] = f_name;
                     idx += 1;
                 }
 
-                for (plugins_info.@"struct".fields) |field| {
-                    const mod = @field(plugin_modules, field.name);
+                for (plugins_info.@"struct".field_names) |field_name| {
+                    const mod = @field(plugin_modules, field_name);
                     if (@hasDecl(mod, "Components")) {
                         const Comps = @field(mod, "Components");
-                        for (@typeInfo(Comps).@"struct".decls) |decl| {
-                            if (!@hasField(@TypeOf(local_map), decl.name)) {
-                                result[idx] = decl.name;
+                        for (@typeInfo(Comps).@"struct".decl_names) |decl_name| {
+                            if (!@hasField(@TypeOf(local_map), decl_name)) {
+                                result[idx] = decl_name;
                                 idx += 1;
                             }
                         }

@@ -89,7 +89,7 @@ pub const MAX_RING: u32 = 8;
 
 // macOS-only externs. Linking these on Linux/Windows would fail; the
 // gate is at every call site.
-const macos = builtin.os.tag == .macos;
+const macos = builtin.target.os.tag == .macos;
 
 pub extern "c" fn IOSurfaceCreate(properties: CFDictionaryRef) IOSurfaceRef;
 pub extern "c" fn IOSurfaceGetID(buffer: IOSurfaceRef) IOSurfaceID;
@@ -151,7 +151,7 @@ pub const ControlBlock = extern struct {
     width: u32,
     height: u32,
     ids: [MAX_RING]IOSurfaceID,
-    _pad: [16]u8 = [_]u8{0} ** 16,
+    _pad: [16]u8 = @splat(0),
 
     /// 'IOSRFCL1' — same value as the consumer (`labelle-gui#115`).
     /// Bumping is a protocol break; coordinate with labelle-gui.
@@ -285,7 +285,7 @@ pub const Producer = struct {
     /// Ring of IOSurface refs we own. Held for the session — if we
     /// drop these the consumer's `IOSurfaceLookup` would start
     /// returning null.
-    surfaces: [MAX_RING]IOSurfaceRef = [_]IOSurfaceRef{null} ** MAX_RING,
+    surfaces: [MAX_RING]IOSurfaceRef = @splat(null),
     ring_size: u32,
     width: u32,
     height: u32,
@@ -311,7 +311,7 @@ pub const Producer = struct {
             return error.RingSizeOutOfRange;
         }
 
-        var surfaces: [MAX_RING]IOSurfaceRef = [_]IOSurfaceRef{null} ** MAX_RING;
+        var surfaces: [MAX_RING]IOSurfaceRef = @splat(null);
         var created: u32 = 0;
         errdefer {
             var i: u32 = 0;
@@ -349,7 +349,7 @@ pub const Producer = struct {
             .pixel_format = kPixelFormat_BGRA8,
             .width = opts.width,
             .height = opts.height,
-            .ids = [_]IOSurfaceID{0} ** MAX_RING,
+            .ids = @splat(0),
         };
         var i: u32 = 0;
         while (i < opts.ring_size) : (i += 1) {

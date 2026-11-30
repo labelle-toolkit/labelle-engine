@@ -2,7 +2,7 @@
     .name = .labelle_uikit_gpu_demo,
     .version = "0.1.0",
     .fingerprint = 0x20b54d427d249537,
-    .minimum_zig_version = "0.16.0",
+    .minimum_zig_version = "0.17.1",
 
     // Cross-repo LOCAL-DEV example (labelle-engine#787). Assumes a flat
     // toolkit checkout with sibling repos under the same parent:

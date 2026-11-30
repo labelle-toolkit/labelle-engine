@@ -175,15 +175,15 @@ pub fn EntityWriter(
             comptime skip: []const u8,
         ) T {
             var result: T = undefined;
-            inline for (@typeInfo(T).@"struct".fields) |f| {
-                if (comptime std.mem.eql(u8, f.name, skip)) {
-                    setFieldDefault(f, &result);
-                } else if (comptime @hasField(@TypeOf(overlay), f.name)) {
-                    @field(result, f.name) = coerce(f.type, @field(overlay, f.name));
-                } else if (comptime @hasField(@TypeOf(value), f.name)) {
-                    @field(result, f.name) = coerce(f.type, @field(value, f.name));
+            inline for (@typeInfo(T).@"struct".field_names, @typeInfo(T).@"struct".field_types, @typeInfo(T).@"struct".field_attrs) |f_name, f_type, f_attrs| {
+                if (comptime std.mem.eql(u8, f_name, skip)) {
+                    setFieldDefault(f_name, f_type, f_attrs, &result);
+                } else if (comptime @hasField(@TypeOf(overlay), f_name)) {
+                    @field(result, f_name) = coerce(f_type, @field(overlay, f_name));
+                } else if (comptime @hasField(@TypeOf(value), f_name)) {
+                    @field(result, f_name) = coerce(f_type, @field(value, f_name));
                 } else {
-                    setFieldDefault(f, &result);
+                    setFieldDefault(f_name, f_type, f_attrs, &result);
                 }
             }
             return result;
@@ -195,17 +195,17 @@ pub fn EntityWriter(
         pub fn addComponents(entity: Entity, game: *GameType, comptime comps: anytype, ref_ctx: ?*RefCtx) VisualType {
             var vtype: VisualType = .none;
 
-            inline for (@typeInfo(@TypeOf(comps)).@"struct".fields) |field| {
-                if (comptime std.mem.eql(u8, field.name, "Position")) continue;
+            inline for (@typeInfo(@TypeOf(comps)).@"struct".field_names) |field_name| {
+                if (comptime std.mem.eql(u8, field_name, "Position")) continue;
 
-                const value = @field(comps, field.name);
+                const value = @field(comps, field_name);
 
-                if (comptime builtinFor(field.name)) |b| {
+                if (comptime builtinFor(field_name)) |b| {
                     const v = addBuiltin(b, game, entity, value, .{});
                     if (v != .none) vtype = v;
-                } else if (comptime Components.has(field.name)) {
-                    const T = Components.getType(field.name);
-                    addCustomComponent(T, field.name, entity, game, value, ref_ctx);
+                } else if (comptime Components.has(field_name)) {
+                    const T = Components.getType(field_name);
+                    addCustomComponent(T, field_name, entity, game, value, ref_ctx);
                 }
             }
 
@@ -225,45 +225,45 @@ pub fn EntityWriter(
             var vtype: VisualType = .none;
 
             // Prefab components (merged with scene overrides)
-            inline for (@typeInfo(@TypeOf(prefab_comps)).@"struct".fields) |field| {
-                if (comptime std.mem.eql(u8, field.name, "Position")) continue;
+            inline for (@typeInfo(@TypeOf(prefab_comps)).@"struct".field_names) |field_name| {
+                if (comptime std.mem.eql(u8, field_name, "Position")) continue;
 
-                const prefab_val = @field(prefab_comps, field.name);
-                const has_override = comptime @hasField(@TypeOf(scene_comps), field.name);
+                const prefab_val = @field(prefab_comps, field_name);
+                const has_override = comptime @hasField(@TypeOf(scene_comps), field_name);
 
-                if (comptime builtinFor(field.name)) |b| {
+                if (comptime builtinFor(field_name)) |b| {
                     // Merged authoring stays a `.zon`-level overlay so the
                     // built-in's add path (and its side-effects) runs once,
                     // on the merged value.
                     const v = if (comptime has_override)
-                        addBuiltin(b, game, entity, prefab_val, @field(scene_comps, field.name))
+                        addBuiltin(b, game, entity, prefab_val, @field(scene_comps, field_name))
                     else
                         addBuiltin(b, game, entity, prefab_val, .{});
                     if (v != .none) vtype = v;
-                } else if (comptime Components.has(field.name)) {
-                    const T = Components.getType(field.name);
+                } else if (comptime Components.has(field_name)) {
+                    const T = Components.getType(field_name);
                     if (has_override) {
-                        const val = comptime merge(T, prefab_val, @field(scene_comps, field.name));
+                        const val = comptime merge(T, prefab_val, @field(scene_comps, field_name));
                         game.ecs_backend.addComponent(entity, val);
                     } else {
-                        addCustomComponent(T, field.name, entity, game, prefab_val, ref_ctx);
+                        addCustomComponent(T, field_name, entity, game, prefab_val, ref_ctx);
                     }
                 }
             }
 
             // Scene-only components (not in prefab)
-            inline for (@typeInfo(@TypeOf(scene_comps)).@"struct".fields) |field| {
-                if (comptime std.mem.eql(u8, field.name, "Position")) continue;
-                if (comptime @hasField(@TypeOf(prefab_comps), field.name)) continue;
+            inline for (@typeInfo(@TypeOf(scene_comps)).@"struct".field_names) |field_name| {
+                if (comptime std.mem.eql(u8, field_name, "Position")) continue;
+                if (comptime @hasField(@TypeOf(prefab_comps), field_name)) continue;
 
-                const value = @field(scene_comps, field.name);
+                const value = @field(scene_comps, field_name);
 
-                if (comptime builtinFor(field.name)) |b| {
+                if (comptime builtinFor(field_name)) |b| {
                     const v = addBuiltin(b, game, entity, value, .{});
                     if (v != .none) vtype = v;
-                } else if (comptime Components.has(field.name)) {
-                    const T = Components.getType(field.name);
-                    addCustomComponent(T, field.name, entity, game, value, ref_ctx);
+                } else if (comptime Components.has(field_name)) {
+                    const T = Components.getType(field_name);
+                    addCustomComponent(T, field_name, entity, game, value, ref_ctx);
                 }
             }
 
@@ -287,10 +287,10 @@ pub fn EntityWriter(
             // Check at comptime if this component has any entity reference fields
             const has_refs = comptime blk: {
                 if (t_info != .@"struct") break :blk false;
-                for (t_info.@"struct".fields) |comp_field| {
-                    if (comp_field.type == Entity) {
-                        if (@hasField(@TypeOf(comp_data), comp_field.name)) {
-                            if (isReference(@field(comp_data, comp_field.name))) {
+                for (t_info.@"struct".field_names, t_info.@"struct".field_types) |comp_field_name, comp_field_type| {
+                    if (comp_field_type == Entity) {
+                        if (@hasField(@TypeOf(comp_data), comp_field_name)) {
+                            if (isReference(@field(comp_data, comp_field_name))) {
                                 break :blk true;
                             }
                         }
@@ -315,23 +315,23 @@ pub fn EntityWriter(
             // Only reachable for struct types (has_refs/has_nested are always false for non-structs).
             if (t_info != .@"struct") unreachable;
             var comp: T = undefined;
-            inline for (t_info.@"struct".fields) |comp_field| {
-                if (@hasField(@TypeOf(comp_data), comp_field.name)) {
-                    const field_val = @field(comp_data, comp_field.name);
+            inline for (t_info.@"struct".field_names, t_info.@"struct".field_types, t_info.@"struct".field_attrs) |comp_field_name, comp_field_type, comp_field_attrs| {
+                if (@hasField(@TypeOf(comp_data), comp_field_name)) {
+                    const field_val = @field(comp_data, comp_field_name);
 
-                    if ((comp_field.type == []const u64 or comp_field.type == []const Entity) and
+                    if ((comp_field_type == []const u64 or comp_field_type == []const Entity) and
                         comptime isNestedEntityArray(field_val))
                     {
                         // Nested entity array — skip during coercion; the loader will
                         // spawn child entities and populate this field with their IDs.
-                        setFieldDefault(comp_field, &comp);
-                    } else if (comp_field.type == Entity and comptime isReference(field_val)) {
+                        setFieldDefault(comp_field_name, comp_field_type, comp_field_attrs, &comp);
+                    } else if (comp_field_type == Entity and comptime isReference(field_val)) {
                         // Placeholder — will be resolved in Phase 2
-                        @field(comp, comp_field.name) = entity; // self as placeholder
+                        @field(comp, comp_field_name) = entity; // self as placeholder
 
                         // Queue for Phase 2 resolution
                         const ref_info = comptime extractRefInfo(field_val).?;
-                        const field_name = comp_field.name;
+                        const field_name = comp_field_name;
 
                         const ResolveHelper = struct {
                             fn resolve(ecs_ptr: *anyopaque, target: Entity, resolved: Entity) void {
@@ -352,11 +352,11 @@ pub fn EntityWriter(
                             }) catch @panic("OOM");
                         }
                     } else {
-                        @field(comp, comp_field.name) = coerce(comp_field.type, field_val);
+                        @field(comp, comp_field_name) = coerce(comp_field_type, field_val);
                     }
-                } else if (comp_field.default_value_ptr) |ptr| {
-                    const default = @as(*const comp_field.type, @ptrCast(@alignCast(ptr)));
-                    @field(comp, comp_field.name) = default.*;
+                } else if (comp_field_attrs.default_value_ptr) |ptr| {
+                    const default = @as(*const comp_field_type, @ptrCast(@alignCast(ptr)));
+                    @field(comp, comp_field_name) = default.*;
                 }
             }
 
@@ -371,13 +371,13 @@ pub fn EntityWriter(
         /// Skips Position (handled separately) and visual components (Sprite/Shape).
         /// Only fires for custom components registered in the ComponentRegistry.
         pub fn fireOnReadyForComponents(entity: Entity, game: *GameType, comptime comps: anytype) void {
-            inline for (@typeInfo(@TypeOf(comps)).@"struct".fields) |field| {
-                if (comptime std.mem.eql(u8, field.name, "Position")) continue;
-                if (comptime std.mem.eql(u8, field.name, "Sprite")) continue;
-                if (comptime std.mem.eql(u8, field.name, "Shape")) continue;
+            inline for (@typeInfo(@TypeOf(comps)).@"struct".field_names) |field_name| {
+                if (comptime std.mem.eql(u8, field_name, "Position")) continue;
+                if (comptime std.mem.eql(u8, field_name, "Sprite")) continue;
+                if (comptime std.mem.eql(u8, field_name, "Shape")) continue;
 
-                if (comptime Components.has(field.name)) {
-                    const T = Components.getType(field.name);
+                if (comptime Components.has(field_name)) {
+                    const T = Components.getType(field_name);
                     game.fireOnReady(entity, T);
                 }
             }
@@ -389,26 +389,26 @@ pub fn EntityWriter(
         /// any already covered by the prefab).
         pub fn fireOnReadyMerged(entity: Entity, game: *GameType, comptime prefab_comps: anytype, comptime scene_comps: anytype) void {
             // Fire for all prefab components
-            inline for (@typeInfo(@TypeOf(prefab_comps)).@"struct".fields) |field| {
-                if (comptime std.mem.eql(u8, field.name, "Position")) continue;
-                if (comptime std.mem.eql(u8, field.name, "Sprite")) continue;
-                if (comptime std.mem.eql(u8, field.name, "Shape")) continue;
+            inline for (@typeInfo(@TypeOf(prefab_comps)).@"struct".field_names) |field_name| {
+                if (comptime std.mem.eql(u8, field_name, "Position")) continue;
+                if (comptime std.mem.eql(u8, field_name, "Sprite")) continue;
+                if (comptime std.mem.eql(u8, field_name, "Shape")) continue;
 
-                if (comptime Components.has(field.name)) {
-                    const T = Components.getType(field.name);
+                if (comptime Components.has(field_name)) {
+                    const T = Components.getType(field_name);
                     game.fireOnReady(entity, T);
                 }
             }
 
             // Fire for scene-only components (not already in prefab)
-            inline for (@typeInfo(@TypeOf(scene_comps)).@"struct".fields) |field| {
-                if (comptime std.mem.eql(u8, field.name, "Position")) continue;
-                if (comptime std.mem.eql(u8, field.name, "Sprite")) continue;
-                if (comptime std.mem.eql(u8, field.name, "Shape")) continue;
-                if (comptime @hasField(@TypeOf(prefab_comps), field.name)) continue;
+            inline for (@typeInfo(@TypeOf(scene_comps)).@"struct".field_names) |field_name| {
+                if (comptime std.mem.eql(u8, field_name, "Position")) continue;
+                if (comptime std.mem.eql(u8, field_name, "Sprite")) continue;
+                if (comptime std.mem.eql(u8, field_name, "Shape")) continue;
+                if (comptime @hasField(@TypeOf(prefab_comps), field_name)) continue;
 
-                if (comptime Components.has(field.name)) {
-                    const T = Components.getType(field.name);
+                if (comptime Components.has(field_name)) {
+                    const T = Components.getType(field_name);
                     game.fireOnReady(entity, T);
                 }
             }
@@ -420,12 +420,16 @@ pub fn EntityWriter(
 
         /// Set a struct field to its default value, or &.{} if no default exists.
         /// Used when skipping nested entity array fields during coercion.
-        fn setFieldDefault(comptime comp_field: anytype, result: anytype) void {
-            if (comp_field.default_value_ptr) |ptr| {
-                const default = @as(*const comp_field.type, @ptrCast(@alignCast(ptr)));
-                @field(result, comp_field.name) = default.*;
+        fn setFieldDefault(
+            comptime field_name: []const u8,
+            comptime FieldT: type,
+            comptime field_attrs: std.lang.Type.Struct.FieldAttributes,
+            result: anytype,
+        ) void {
+            if (field_attrs.defaultValue(FieldT)) |default| {
+                @field(result, field_name) = default;
             } else {
-                @field(result, comp_field.name) = &.{};
+                @field(result, field_name) = &.{};
             }
         }
 
@@ -448,7 +452,7 @@ pub fn EntityWriter(
             if (src_info != .@"struct") return false;
             // Must be a tuple (fields named "0", "1", ...)
             if (!src_info.@"struct".is_tuple) return false;
-            if (src_info.@"struct".fields.len == 0) return false;
+            if (src_info.@"struct".field_names.len == 0) return false;
             // Check first element for entity definition markers
             const first = zon_val.@"0";
             const FirstType = @TypeOf(first);
@@ -461,10 +465,10 @@ pub fn EntityWriter(
         pub fn hasNestedEntityFields(comptime T: type, comptime comp_data: anytype) bool {
             const t_info = @typeInfo(T);
             if (t_info != .@"struct") return false;
-            for (t_info.@"struct".fields) |comp_field| {
-                if (comp_field.type == []const u64 or comp_field.type == []const Entity) {
-                    if (@hasField(@TypeOf(comp_data), comp_field.name)) {
-                        if (isNestedEntityArray(@field(comp_data, comp_field.name))) {
+            for (t_info.@"struct".field_names, t_info.@"struct".field_types) |comp_field_name, comp_field_type| {
+                if (comp_field_type == []const u64 or comp_field_type == []const Entity) {
+                    if (@hasField(@TypeOf(comp_data), comp_field_name)) {
+                        if (isNestedEntityArray(@field(comp_data, comp_field_name))) {
                             return true;
                         }
                     }
@@ -498,12 +502,12 @@ pub fn EntityWriter(
             // Tagged union coercion: .{ .variant = payload } → T{ .variant = coerced_payload }
             if (dst_info == .@"union") {
                 if (src_info == .@"struct") {
-                    const fields = src_info.@"struct".fields;
-                    if (fields.len == 1) {
-                        const src_field = fields[0];
-                        const payload = @field(zon_val, src_field.name);
-                        const UnionPayload = @FieldType(T, src_field.name);
-                        return @unionInit(T, src_field.name, coerce(UnionPayload, payload));
+                    const src_field_names = src_info.@"struct".field_names;
+                    if (src_field_names.len == 1) {
+                        const src_field_name = src_field_names[0];
+                        const payload = @field(zon_val, src_field_name);
+                        const UnionPayload = @FieldType(T, src_field_name);
+                        return @unionInit(T, src_field_name, coerce(UnionPayload, payload));
                     }
                 }
                 return zon_val;
@@ -517,26 +521,27 @@ pub fn EntityWriter(
                 if (src_info == .@"struct") {
                     var result: T = undefined;
                     comptime var matched_fields: usize = 0;
-                    inline for (dst_info.@"struct".fields) |dst_field| {
-                        if (@hasField(Src, dst_field.name)) {
-                            const field_val = @field(zon_val, dst_field.name);
+                    const dst = dst_info.@"struct";
+                    inline for (dst.field_names, dst.field_types, dst.field_attrs) |dst_field_name, dst_field_type, dst_field_attrs| {
+                        if (@hasField(Src, dst_field_name)) {
+                            const field_val = @field(zon_val, dst_field_name);
                             // Skip nested entity arrays — these are []const u64 fields
                             // whose .zon value contains entity definitions (structs with
                             // .prefab or .components). They cannot be coerced directly;
                             // the loader will spawn child entities and fill in the IDs.
-                            if ((dst_field.type == []const u64 or dst_field.type == []const Entity) and
+                            if ((dst_field_type == []const u64 or dst_field_type == []const Entity) and
                                 isNestedEntityArray(field_val))
                             {
                                 // Use the field's default value (typically &.{})
-                                setFieldDefault(dst_field, &result);
+                                setFieldDefault(dst_field_name, dst_field_type, dst_field_attrs, &result);
                                 matched_fields += 1;
                             } else {
-                                @field(result, dst_field.name) = coerce(dst_field.type, field_val);
+                                @field(result, dst_field_name) = coerce(dst_field_type, field_val);
                                 matched_fields += 1;
                             }
-                        } else if (dst_field.default_value_ptr) |ptr| {
-                            const default = @as(*const dst_field.type, @ptrCast(@alignCast(ptr)));
-                            @field(result, dst_field.name) = default.*;
+                        } else if (dst_field_attrs.default_value_ptr) |ptr| {
+                            const default = @as(*const dst_field_type, @ptrCast(@alignCast(ptr)));
+                            @field(result, dst_field_name) = default.*;
                         }
                     }
                     // EnumSet coercion: when source fields are enum variant names
@@ -544,28 +549,34 @@ pub fn EntityWriter(
                     if (matched_fields == 0) {
                         // Empty .zon struct coercing to a struct where all fields have defaults:
                         // return the result which already has all defaults populated above.
-                        if (@typeInfo(Src).@"struct".fields.len == 0) {
+                        if (@typeInfo(Src).@"struct".field_names.len == 0) {
                             const all_defaults = comptime blk: {
-                                for (dst_info.@"struct".fields) |f| {
-                                    if (f.default_value_ptr == null) break :blk false;
+                                for (dst_info.@"struct".field_attrs) |f_attrs| {
+                                    if (f_attrs.default_value_ptr == null) break :blk false;
                                 }
                                 break :blk true;
                             };
                             if (all_defaults) return result;
                         }
-                        // EnumSet-like types: has initEmpty() + insert(), source has bool fields
-                        if (@hasDecl(T, "initEmpty") and @hasDecl(T, "insert")) {
-                            var set = T.initEmpty();
-                            const src_fields = @typeInfo(Src).@"struct".fields;
-                            inline for (src_fields) |sf| {
-                                if (@field(zon_val, sf.name) == true) {
-                                    set.insert(@field(T.Key, sf.name));
+                        // EnumSet-like types: an empty value + `Key` + insert(), source
+                        // has bool fields. Zig 0.17 renamed `EnumSet.initEmpty()` to the
+                        // `EnumSet.empty` decl; `initEmpty()` is still honoured for
+                        // project types that keep the old spelling.
+                        if (@hasDecl(T, "insert") and @hasDecl(T, "Key") and
+                            (@hasDecl(T, "empty") or @hasDecl(T, "initEmpty")))
+                        {
+                            var set: T = if (@hasDecl(T, "empty")) T.empty else T.initEmpty();
+                            inline for (@typeInfo(Src).@"struct".field_names) |sf_name| {
+                                if (@field(zon_val, sf_name) == true) {
+                                    set.insert(@field(T.Key, sf_name));
                                 }
                             }
                             return set;
                         }
                         if (@hasDecl(T, "initEmpty")) {
                             return T.initEmpty();
+                        } else if (@hasDecl(T, "empty") and @TypeOf(@field(T, "empty")) == T) {
+                            return T.empty;
                         } else if (@hasDecl(T, "init")) {
                             return T.init();
                         } else {
@@ -583,17 +594,17 @@ pub fn EntityWriter(
         /// Nested entity array fields are skipped — they are expanded by the loader.
         pub fn merge(comptime T: type, comptime base: anytype, comptime overlay: anytype) T {
             var result: T = coerce(T, base);
-            inline for (@typeInfo(@TypeOf(overlay)).@"struct".fields) |field| {
-                if (@hasField(T, field.name)) {
-                    const FieldType = @TypeOf(@field(result, field.name));
-                    const overlay_val = @field(overlay, field.name);
+            inline for (@typeInfo(@TypeOf(overlay)).@"struct".field_names) |field_name| {
+                if (@hasField(T, field_name)) {
+                    const FieldType = @TypeOf(@field(result, field_name));
+                    const overlay_val = @field(overlay, field_name);
                     // Skip nested entity arrays — can't coerce entity defs to []const u64
                     if ((FieldType == []const u64 or FieldType == []const Entity) and
                         isNestedEntityArray(overlay_val))
                     {
                         continue;
                     }
-                    @field(result, field.name) = coerce(FieldType, overlay_val);
+                    @field(result, field_name) = coerce(FieldType, overlay_val);
                 }
             }
             return result;

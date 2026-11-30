@@ -596,7 +596,7 @@ pub fn build(b: *std.Build) void {
     // `engine_module` inherit the top-level `optimize` (Debug by
     // default), which would silently measure Debug (#788 review). So
     // re-derive the graph at ReleaseFast for the bench alone.
-    const bench_opt: std.builtin.OptimizeMode = .ReleaseFast;
+    const bench_opt: std.lang.Optimize = .fast;
     const core_rf = b.dependency("labelle_core", .{ .target = target, .optimize = bench_opt }).module("labelle-core");
     const scene_rf = b.dependency("scene", .{ .target = target, .optimize = bench_opt }).module("scene");
     const jsonc_rf = b.dependency("jsonc", .{ .target = target, .optimize = bench_opt }).module("jsonc");
@@ -878,7 +878,7 @@ fn targetFeatures(b: *std.Build, target: std.Build.ResolvedTarget) *std.Build.Mo
 /// host with the repository root as its working directory, because it walks
 /// `src/` at test time; `test/agnostic_guard_test.zig` fails rather than
 /// passing vacuously if that walk misses the engine's root file.
-fn addAgnosticGuard(b: *std.Build, test_step: *std.Build.Step, optimize: std.builtin.OptimizeMode) void {
+fn addAgnosticGuard(b: *std.Build, test_step: *std.Build.Step, optimize: std.lang.Optimize) void {
     const guard_tests = b.addTest(.{
         .root_module = b.createModule(.{
             .root_source_file = b.path("test/agnostic_guard_test.zig"),
@@ -903,7 +903,7 @@ fn addAgnosticGuard(b: *std.Build, test_step: *std.Build.Step, optimize: std.bui
 fn addSocketTargetCheck(
     b: *std.Build,
     query: std.Target.Query,
-    optimize: std.builtin.OptimizeMode,
+    optimize: std.lang.Optimize,
 ) *std.Build.Step.Compile {
     const check_target = b.resolveTargetQuery(query);
     return b.addExecutable(.{

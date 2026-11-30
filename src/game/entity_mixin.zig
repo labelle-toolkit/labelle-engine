@@ -21,7 +21,7 @@ pub fn Mixin(comptime Game: type) type {
     const PrefabChildT = Game.PrefabChildComp;
     const TombstoneEntry = Game.TombstoneEntry;
     const tombstone_size = Game.tombstone_size;
-    const is_debug = builtin.mode == .Debug;
+    const is_debug = builtin.mode == .debug;
 
     return struct {
         fn isDestroying(self: *Game, entity: Entity) bool {
@@ -210,8 +210,7 @@ pub fn Mixin(comptime Game: type) type {
         ) !void {
             const children = self.getChildren(parent);
             for (children, 0..) |child, i| {
-                const child_path = try std.fmt.allocPrint(
-                    arena,
+                const child_path = try arena.print(
                     "{s}[{d}]",
                     .{ base_path, i },
                 );
@@ -225,8 +224,7 @@ pub fn Mixin(comptime Game: type) type {
                 // the leaf gets an unused `"children[i].children"`
                 // string arena-allocated every spawn.
                 if (self.hasChildren(child)) {
-                    const next_base = try std.fmt.allocPrint(
-                        arena,
+                    const next_base = try arena.print(
                         "{s}.children",
                         .{child_path},
                     );

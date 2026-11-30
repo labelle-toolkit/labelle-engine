@@ -1,8 +1,8 @@
 .{
     .fingerprint = 0xe8a81a8dc7f48c87,
     .name = .engine,
-    .version = "4.1.4",
-    .minimum_zig_version = "0.16.0",
+    .version = "5.0.0",
+    .minimum_zig_version = "0.17.1",
     .dependencies = .{
         // Requires labelle-core >= v1.27.0 — core's `ChildrenComponent` is now
         // ArrayList-backed (no MAX_CHILDREN) and `addChild` takes an allocator;
@@ -24,6 +24,8 @@
         // landed in core v1.31.0 (labelle-core#77). That is the effective floor
         // from engine 2.21.0.
         // Engine 4.1.0 requires core >= 2.2.0 for shared CursorControls.
+        // Engine 5.0.0 requires core >= 3.0.0: both are Zig 0.17.1 only
+        // (core 2.x is the Zig 0.16 line and does not build with 0.17).
         .labelle_core = .{
             .path = "../labelle-core",
         },
@@ -50,8 +52,9 @@
             // instead of `.unlocked`. macOS/Windows happened to mask the
             // bug (different memory-init paths); the x86_64-linux runner
             // hit it deterministically. Closes #583.
-            .url = "https://github.com/apotema/zspec/archive/v0.9.2.tar.gz",
-            .hash = "zspec-0.9.1-jaKLbXgMBACFwbNjflhbMyP113leoYjboxn-1UOP-FGw",
+            // Now on v0.10.0, the first release that builds with Zig 0.17.
+            .url = "https://github.com/apotema/zspec/archive/v0.10.0.tar.gz",
+            .hash = "zspec-0.10.0-jaKLbbQlBABK3_qQJn5tDMF0wbJmepYdXFQug35tOur4",
             .lazy = true,
         },
         // TEST-ONLY, lazy. The engine module itself takes NO labelle-gfx
@@ -65,7 +68,7 @@
         // `lazy` so downstream consumers of the engine module never fetch it —
         // it is reached only by the `test` step via `b.lazyDependency`,
         // mirroring `zspec`.
-        // Pinned to gfx v1.28.0 for the post-fx passthrough (labelle-gfx#305
+        // Needs gfx >= v1.28.0 for the post-fx passthrough (labelle-gfx#305
         // Phase 2 Slice C): gfx v1.28.0 adds the `PostFxDriver` + the
         // `setPostFx`/`pushPostPass`/`clearPostFx` runtime API that `Game`'s
         // post-fx passthrough (`src/game/post_fx_mixin.zig`) forwards to via
@@ -76,9 +79,11 @@
         // renderer arrives via RenderImpl), so the effective gfx floor is
         // enforced at the consuming game's build; this pin only feeds the
         // tilemap sub-package test.
+        // Currently pinned to gfx v3.0.0, the first gfx release that builds
+        // with Zig 0.17.1 (the v1.28.0 above is the API floor, not the pin).
         .labelle_gfx = .{
-            .url = "https://github.com/labelle-toolkit/labelle-gfx/archive/refs/tags/v2.0.0.tar.gz",
-            .hash = "labelle_gfx-2.0.0-nMpCPELoDgBTsyFFwWitkzyGOIYWAv0eTfPhqq-87FJB",
+            .url = "https://github.com/labelle-toolkit/labelle-gfx/archive/refs/tags/v3.0.0.tar.gz",
+            .hash = "labelle_gfx-3.0.0-nMpCPJtPDwDwQfCkZ6QiupDnKuu5CriichBEnMK4w0aO",
             .lazy = true,
         },
     },

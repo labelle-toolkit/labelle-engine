@@ -24,12 +24,12 @@ test "RuntimeAnimationDef: byte-equal sprite names + index compatibility (#672)"
     try testing.expectEqual(@as(usize, WorkerAnim.clip_count_val), rt.clip_names.len);
     try testing.expectEqual(@as(usize, WorkerAnim.variant_count_val), rt.variant_names.len);
 
-    inline for (@typeInfo(WorkerAnim.clips).@"enum".fields) |cf| {
-        const clip: WorkerAnim.clips = @enumFromInt(cf.value);
-        const ci: u8 = cf.value;
+    inline for (@typeInfo(WorkerAnim.clips).@"enum".field_names, @typeInfo(WorkerAnim.clips).@"enum".field_values) |cf_name, cf_value| {
+        const clip: WorkerAnim.clips = @fromBackingInt(@intCast(cf_value));
+        const ci: u8 = cf_value;
         // Clip index must match the comptime ordinal — a live u8 means the
         // same clip on both paths.
-        try testing.expectEqual(@as(?u8, ci), rt.clipIndex(cf.name));
+        try testing.expectEqual(@as(?u8, ci), rt.clipIndex(cf_name));
         // Metadata parity — the #664 beat vocabulary included (#685).
         const cm = WorkerAnim.clipMeta(clip);
         const rm = rt.clipMeta(ci);
@@ -40,10 +40,10 @@ test "RuntimeAnimationDef: byte-equal sprite names + index compatibility (#672)"
         try testing.expectEqual(cm.mode, rm.mode);
         try testing.expectEqualStrings(cm.folder, rm.folder);
 
-        inline for (@typeInfo(WorkerAnim.variants).@"enum".fields) |vf| {
-            const variant: WorkerAnim.variants = @enumFromInt(vf.value);
-            const vi: u8 = vf.value;
-            try testing.expectEqual(@as(?u8, vi), rt.variantIndex(vf.name));
+        inline for (@typeInfo(WorkerAnim.variants).@"enum".field_names, @typeInfo(WorkerAnim.variants).@"enum".field_values) |vf_name, vf_value| {
+            const variant: WorkerAnim.variants = @fromBackingInt(@intCast(vf_value));
+            const vi: u8 = vf_value;
+            try testing.expectEqual(@as(?u8, vi), rt.variantIndex(vf_name));
             // Byte-equal sprite names across every valid slot of the clip.
             var f: u8 = 0;
             while (f < cm.frame_count) : (f += 1) {

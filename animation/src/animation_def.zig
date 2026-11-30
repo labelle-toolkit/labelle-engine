@@ -78,7 +78,7 @@ pub const TransitionRule = struct { from: ?u8, to: u8, via: u8 };
 /// Comptime clip-name → ordinal lookup over the `.clips` struct fields.
 fn clipIdxByName(comptime clip_fields: anytype, comptime name: []const u8) ?u8 {
     inline for (clip_fields, 0..) |f, i| {
-        if (std.mem.eql(u8, f.name, name)) return @intCast(i);
+        if (std.mem.eql(u8, f, name)) return @intCast(i);
     }
     return null;
 }
@@ -109,12 +109,12 @@ fn normalizeFrames(comptime frames: anytype) []const FrameEntry {
     }
     // Forms 2 & 3 — a tuple of ints and/or `.{ .f, .run }` structs.
     if (info == .@"struct" and info.@"struct".is_tuple) {
-        const fields = info.@"struct".fields;
+        const fields = info.@"struct".field_names;
         if (fields.len == 0) @compileError("clip .frames list must not be empty");
         if (fields.len > 255) @compileError("clip .frames has more than 255 slots");
         var entries: [fields.len]FrameEntry = undefined;
         inline for (fields, 0..) |field, i| {
-            const elem = @field(frames, field.name);
+            const elem = @field(frames, field);
             const einfo = @typeInfo(@TypeOf(elem));
             if (einfo == .comptime_int or einfo == .int) {
                 entries[i] = .{ .f = checkedF(elem), .run = 1 };
@@ -147,13 +147,13 @@ fn validateOverrideFields(comptime T: type, comptime clip_name: []const u8, comp
     if (@typeInfo(T) != .@"struct")
         @compileError("clip '" ++ clip_name ++ "' override for variant '" ++ variant_name ++
             "' must be a struct like `.{ .frames = 4 }`");
-    inline for (@typeInfo(T).@"struct".fields) |f| {
-        const ok = std.mem.eql(u8, f.name, "frames") or
-            std.mem.eql(u8, f.name, "speed") or
-            std.mem.eql(u8, f.name, "mode") or
-            std.mem.eql(u8, f.name, "folder");
+    inline for (@typeInfo(T).@"struct".field_names) |f_name| {
+        const ok = std.mem.eql(u8, f_name, "frames") or
+            std.mem.eql(u8, f_name, "speed") or
+            std.mem.eql(u8, f_name, "mode") or
+            std.mem.eql(u8, f_name, "folder");
         if (!ok) @compileError("clip '" ++ clip_name ++ "' override for variant '" ++ variant_name ++
-            "' has unknown field '" ++ f.name ++ "' (only frames/speed/mode/folder allowed)");
+            "' has unknown field '" ++ f_name ++ "' (only frames/speed/mode/folder allowed)");
     }
 }
 
@@ -162,7 +162,7 @@ fn validateOverrideFields(comptime T: type, comptime clip_name: []const u8, comp
 /// so `advanceState`/`advanceStateEvents` drop into either.
 fn clipIndexOf(state: anytype) u8 {
     const T = @TypeOf(state.clip);
-    return if (@typeInfo(T) == .@"enum") @intFromEnum(state.clip) else state.clip;
+    return if (@typeInfo(T) == .@"enum") @backingInt(state.clip) else state.clip;
 }
 
 /// Variant index of a duck-typed state — same enum-or-u8 coercion as
@@ -170,14 +170,14 @@ fn clipIndexOf(state: anytype) u8 {
 /// paths need the state's variant to pick the right beat/marker row.
 fn variantIndexOf(state: anytype) u8 {
     const T = @TypeOf(state.variant);
-    return if (@typeInfo(T) == .@"enum") @intFromEnum(state.variant) else state.variant;
+    return if (@typeInfo(T) == .@"enum") @backingInt(state.variant) else state.variant;
 }
 
 pub fn AnimationDef(comptime zon: anytype) type {
     if (!@hasField(@TypeOf(zon), "clips")) @compileError("animation .zon must have a .clips field");
     if (!@hasField(@TypeOf(zon), "variants")) @compileError("animation .zon must have a .variants field");
 
-    const clip_fields = @typeInfo(@TypeOf(zon.clips)).@"struct".fields;
+    const clip_fields = @typeInfo(@TypeOf(zon.clips)).@"struct".field_names;
     const variant_list = zon.variants;
     const variant_count = variant_list.len;
     const clip_count = clip_fields.len;
@@ -192,7 +192,7 @@ pub fn AnimationDef(comptime zon: anytype) type {
         var names: [clip_count][]const u8 = undefined;
         var values: [clip_count]u8 = undefined;
         for (clip_fields, 0..) |f, i| {
-            names[i] = f.name;
+            names[i] = f;
             values[i] = i;
         }
         break :blk .{ .names = names, .values = values };
@@ -218,7 +218,7 @@ pub fn AnimationDef(comptime zon: anytype) type {
     const clip_entries: [clip_count][]const FrameEntry = blk: {
         var arr: [clip_count][]const FrameEntry = undefined;
         for (clip_fields, 0..) |f, i| {
-            arr[i] = normalizeFrames(@field(zon.clips, f.name).frames);
+            arr[i] = normalizeFrames(@field(zon.clips, f).frames);
         }
         break :blk arr;
     };
@@ -236,13 +236,13 @@ pub fn AnimationDef(comptime zon: anytype) type {
             for (0..variant_count) |vi| arr[ci][vi] = clip_entries[ci];
         }
         inline for (clip_fields, 0..) |cf, ci| {
-            const clip_data = @field(zon.clips, cf.name);
+            const clip_data = @field(zon.clips, cf);
             if (@hasField(@TypeOf(clip_data), "overrides")) {
-                inline for (@typeInfo(@TypeOf(clip_data.overrides)).@"struct".fields) |of| {
+                inline for (@typeInfo(@TypeOf(clip_data.overrides)).@"struct".field_names) |of_name| {
                     // Unknown variant names are reported by clip_meta_2d's
                     // validation below — skip here to keep one error site.
-                    if (variantIdxByName(variant_list, of.name)) |vidx| {
-                        const override = @field(clip_data.overrides, of.name);
+                    if (variantIdxByName(variant_list, of_name)) |vidx| {
+                        const override = @field(clip_data.overrides, of_name);
                         if (@hasField(@TypeOf(override), "frames")) {
                             arr[ci][vidx] = normalizeFrames(override.frames);
                         }
@@ -257,11 +257,11 @@ pub fn AnimationDef(comptime zon: anytype) type {
     const clip_meta_table: [clip_count]ClipMeta = blk: {
         var table: [clip_count]ClipMeta = undefined;
         for (clip_fields, 0..) |f, i| {
-            const clip_data = @field(zon.clips, f.name);
+            const clip_data = @field(zon.clips, f);
             const folder: []const u8 = if (@hasField(@TypeOf(clip_data), "folder"))
                 clip_data.folder
             else
-                f.name;
+                f;
             const speed: f32 = if (@hasField(@TypeOf(clip_data), "speed"))
                 clip_data.speed
             else
@@ -277,7 +277,7 @@ pub fn AnimationDef(comptime zon: anytype) type {
             // are meaningless — reject them rather than silently ignore.
             if (mode == .static) {
                 for (entries) |e| {
-                    if (e.run != 1) @compileError("clip '" ++ f.name ++ "' is .static but declares a .run — holds are meaningless when frame is always slot 0");
+                    if (e.run != 1) @compileError("clip '" ++ f ++ "' is .static but declares a .run — holds are meaningless when frame is always slot 0");
                 }
             }
             table[i] = .{
@@ -309,16 +309,16 @@ pub fn AnimationDef(comptime zon: anytype) type {
             for (0..variant_count) |vi| table[ci][vi] = clip_meta_table[ci];
         }
         inline for (clip_fields, 0..) |cf, ci| {
-            const clip_data = @field(zon.clips, cf.name);
+            const clip_data = @field(zon.clips, cf);
             if (@hasField(@TypeOf(clip_data), "overrides")) {
                 const ov = clip_data.overrides;
                 if (@typeInfo(@TypeOf(ov)) != .@"struct")
-                    @compileError("clip '" ++ cf.name ++ "' `.overrides` must be a struct of per-variant overrides");
-                inline for (@typeInfo(@TypeOf(ov)).@"struct".fields) |of| {
-                    const vidx = variantIdxByName(variant_list, of.name) orelse
-                        @compileError("clip '" ++ cf.name ++ "' overrides unknown variant '" ++ of.name ++ "'");
-                    const override = @field(ov, of.name);
-                    validateOverrideFields(@TypeOf(override), cf.name, of.name);
+                    @compileError("clip '" ++ cf ++ "' `.overrides` must be a struct of per-variant overrides");
+                inline for (@typeInfo(@TypeOf(ov)).@"struct".field_names) |of_name| {
+                    const vidx = variantIdxByName(variant_list, of_name) orelse
+                        @compileError("clip '" ++ cf ++ "' overrides unknown variant '" ++ of_name ++ "'");
+                    const override = @field(ov, of_name);
+                    validateOverrideFields(@TypeOf(override), cf, of_name);
                     var m = clip_meta_table[ci];
                     if (@hasField(@TypeOf(override), "frames")) {
                         const ventries = clip_entries_2d[ci][vidx];
@@ -336,7 +336,7 @@ pub fn AnimationDef(comptime zon: anytype) type {
                     // meaningless — reject the combination.
                     if (m.mode == .static) {
                         for (clip_entries_2d[ci][vidx]) |e| {
-                            if (e.run != 1) @compileError("clip '" ++ cf.name ++ "' variant '" ++ of.name ++
+                            if (e.run != 1) @compileError("clip '" ++ cf ++ "' variant '" ++ of_name ++
                                 "' is .static with per-slot holds — holds are meaningless when frame is always slot 0");
                         }
                     }
@@ -432,10 +432,10 @@ pub fn AnimationDef(comptime zon: anytype) type {
         const tinfo = @typeInfo(@TypeOf(trs));
         if (!(tinfo == .@"struct" and tinfo.@"struct".is_tuple))
             @compileError("animation .zon `.transitions` must be a tuple of rules");
-        const tfields = tinfo.@"struct".fields;
+        const tfields = tinfo.@"struct".field_names;
         var rules: [tfields.len]TransitionRule = undefined;
         inline for (tfields, 0..) |tf, i| {
-            const rule = @field(trs, tf.name);
+            const rule = @field(trs, tf);
             if (!@hasField(@TypeOf(rule), "to")) @compileError("transition rule needs a `.to` clip name");
             if (!@hasField(@TypeOf(rule), "via")) @compileError("transition rule needs a `.via` clip name");
             const to_idx = clipIdxByName(clip_fields, rule.to) orelse
@@ -505,20 +505,20 @@ pub fn AnimationDef(comptime zon: anytype) type {
         /// for callers with no overrides (it equals `clipMetaFor(clip, v)`
         /// for every non-overriding variant).
         pub fn clipMeta(clip: Clip) ClipMeta {
-            return clip_meta_table[@intFromEnum(clip)];
+            return clip_meta_table[@backingInt(clip)];
         }
 
         /// Metadata for a clip AS SEEN BY a specific variant (#666) —
         /// the base patched by that variant's `.overrides`, if any.
         pub fn clipMetaFor(clip: Clip, variant: Variant) ClipMeta {
-            return clip_meta_2d[@intFromEnum(clip)][@intFromEnum(variant)];
+            return clip_meta_2d[@backingInt(clip)][@backingInt(variant)];
         }
 
         /// Look up the precomputed sprite name for a clip/variant/SLOT.
         /// `frame` is the slot index (0-based).
         pub fn spriteName(clip: Clip, variant: Variant, frame: u8) []const u8 {
             if (frame >= max_slots) return "";
-            return sprite_names[@intFromEnum(clip)][@intFromEnum(variant)][frame];
+            return sprite_names[@backingInt(clip)][@backingInt(variant)][frame];
         }
 
         /// The slot shown at a given beat of a clip AS SEEN BY a variant
@@ -526,8 +526,8 @@ pub fn AnimationDef(comptime zon: anytype) type {
         /// that variant's `beat_count` wrap via the caller's mod; this
         /// clamps defensively.
         pub fn slotForBeat(clip: Clip, variant: Variant, beat: u16) u8 {
-            const ci = @intFromEnum(clip);
-            const vi = @intFromEnum(variant);
+            const ci = @backingInt(clip);
+            const vi = @backingInt(variant);
             const bc = clip_meta_2d[ci][vi].beat_count;
             if (bc == 0) return 0;
             return beat_to_slot[ci][vi][beat % bc];
@@ -553,9 +553,9 @@ pub fn AnimationDef(comptime zon: anytype) type {
         /// through the save-time name manifest, then re-resolve by name).
         pub fn variantFromIndex(idx: usize) Variant {
             if (idx < variant_count) {
-                return @enumFromInt(idx);
+                return @fromBackingInt(@intCast(idx));
             }
-            return @enumFromInt(variant_count - 1);
+            return @fromBackingInt(@intCast(variant_count - 1));
         }
 
         /// Resolve a variant NAME to its `Variant`, or `null` when no
@@ -629,8 +629,8 @@ pub fn AnimationDef(comptime zon: anytype) type {
         /// if none (#670; per-variant since #684). Markers fire at a
         /// slot's FIRST beat only.
         pub fn markerAtBeat(clip: Clip, variant: Variant, beat: u16) []const u8 {
-            const cci = @intFromEnum(clip);
-            const vi = @intFromEnum(variant);
+            const cci = @backingInt(clip);
+            const vi = @backingInt(variant);
             const bc = clip_meta_2d[cci][vi].beat_count;
             if (bc == 0) return "";
             return marker_beats[cci][vi][beat % bc];

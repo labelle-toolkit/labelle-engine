@@ -88,7 +88,7 @@ fn MockRenderer(comptime Entity: type) type {
         // `registerAtlasFromMemory` exists on the Game type. Not reached
         // on the catalog path.
         pub fn loadTextureFromMemory(_: *Self, _: [:0]const u8, _: []const u8) !core.TextureId {
-            return @enumFromInt(77);
+            return @fromBackingInt(@intCast(77));
         }
         pub fn getTextureInfo(_: *const Self, _: core.TextureId) ?TextureInfo {
             return null;
@@ -145,8 +145,8 @@ const Adapter = struct {
     /// Which atlas's pixels each slot holds, and the surface epoch it was
     /// uploaded in. Written by `upload`/`unload`, read by the assertions —
     /// all on the main thread.
-    var slot_tag: [MAX_SLOTS]?u8 = [_]?u8{null} ** MAX_SLOTS;
-    var slot_epoch: [MAX_SLOTS]u32 = [_]u32{0} ** MAX_SLOTS;
+    var slot_tag: [MAX_SLOTS]?u8 = @splat(null);
+    var slot_epoch: [MAX_SLOTS]u32 = @splat(0);
     var epoch: u32 = 0;
     var upload_calls: u32 = 0;
     var unload_calls: u32 = 0;
@@ -163,8 +163,8 @@ const Adapter = struct {
     var slow_ns: std.atomic.Value(u64) = .init(0);
 
     fn reset() void {
-        slot_tag = [_]?u8{null} ** MAX_SLOTS;
-        slot_epoch = [_]u32{0} ** MAX_SLOTS;
+        slot_tag = @splat(null);
+        slot_epoch = @splat(0);
         epoch = 0;
         upload_calls = 0;
         unload_calls = 0;

@@ -114,7 +114,7 @@ const CachingRenderer = struct {
         for (self.cached[0..self.cached_len]) |id| {
             if (id == .none) {
                 self.fallback_draws += 1;
-            } else if (!self.alive[@intFromEnum(id)]) {
+            } else if (!self.alive[@backingInt(id)]) {
                 self.dead_submits += 1;
                 self.fallback_draws += 1;
             } else {
@@ -129,14 +129,14 @@ const CachingRenderer = struct {
     pub fn createShaderMaterial(self: *Self, _: ShaderMaterialDescriptor) !sm.Id {
         self.creates += 1;
         total_creates += 1;
-        const id: sm.Id = @enumFromInt(self.creates);
-        self.alive[@intFromEnum(id)] = true;
+        const id: sm.Id = @fromBackingInt(@intCast(self.creates));
+        self.alive[@backingInt(id)] = true;
         return id;
     }
     pub fn destroyShaderMaterial(self: *Self, id: sm.Id) void {
         self.destroys += 1;
         total_destroys += 1;
-        self.alive[@intFromEnum(id)] = false;
+        self.alive[@backingInt(id)] = false;
     }
     pub fn invalidateShaderMaterials(self: *Self) void {
         self.alive = @splat(false);
@@ -250,8 +250,8 @@ test "a shader material replaced mid-update is never submitted dead, and the mat
     try testing.expectEqual(@as(usize, 0), game.renderer.fallback_draws);
     // The live material is the replacement, and it is still alive.
     const live = game.shaderMaterial(e).?;
-    try testing.expectEqual(@as(sm.Id, @enumFromInt(2)), live);
-    try testing.expect(game.renderer.alive[@intFromEnum(live)]);
+    try testing.expectEqual(@as(sm.Id, @fromBackingInt(@intCast(2))), live);
+    try testing.expect(game.renderer.alive[@backingInt(live)]);
 }
 
 test "a shader material cleared mid-update is never submitted dead" {
@@ -359,7 +359,7 @@ test "a shelved world's retire queue is untouched by the active world's flush" {
     const a = game.active_world;
     try testing.expectEqual(@as(usize, 1), a.shader_retire.items.len);
     const retired = a.shader_retire.items[0].id;
-    try testing.expect(a.renderer.alive[@intFromEnum(retired)]);
+    try testing.expect(a.renderer.alive[@backingInt(retired)]);
     // A's cached list — built by the sync above — still names it.
     try testing.expectEqual(retired, a.renderer.cached[0]);
 
@@ -377,7 +377,7 @@ test "a shelved world's retire queue is untouched by the active world's flush" {
     // The mechanism, not just the count: the id A would still submit is
     // alive, so a render of A's stale list draws through the material
     // path.
-    try testing.expect(a.renderer.alive[@intFromEnum(retired)]);
+    try testing.expect(a.renderer.alive[@backingInt(retired)]);
     a.renderer.render();
     try testing.expectEqual(@as(usize, 0), a.renderer.dead_submits);
 
