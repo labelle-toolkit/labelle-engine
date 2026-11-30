@@ -78,15 +78,16 @@ pub const RuntimeAnimationDef = struct {
     /// existing def is left untouched, so a half-saved file never corrupts
     /// a running preview.
     pub fn load(allocator: std.mem.Allocator, zon_source: []const u8) !RuntimeAnimationDef {
-        const src_z = try allocator.dupeZ(u8, zon_source);
+        const src_z = try allocator.dupeSentinel(u8, zon_source, 0);
         defer allocator.free(src_z);
 
-        var ast = try std.zig.Ast.parse(allocator, src_z, .zon);
+        var ast = try std.zig.Ast.parse(allocator, src_z, .{ .mode = .zon });
         defer ast.deinit(allocator);
         if (ast.errors.len != 0) return error.ParseFailed;
 
-        var zoir = try std.zig.ZonGen.generate(allocator, ast, .{});
-        defer zoir.deinit(allocator);
+        const zoir_storage = try std.zig.ZonGen.generate(allocator, ast, .{});
+        defer zoir_storage.deinit(allocator);
+        const zoir = &zoir_storage;
         if (zoir.hasCompileErrors()) return error.ParseFailed;
 
         const root = Zoir.Node.Index.root;
@@ -361,7 +362,7 @@ pub const RuntimeAnimationDef = struct {
                     while (fi < fc) : (fi += 1) {
                         // Slot fi names file `entries[fi].f` (not fi+1),
                         // matching the comptime table for reorders/reuse.
-                        row[fi] = try std.fmt.allocPrint(allocator, "{s}/{s}_{d:0>4}.png", .{ eff_folder, variant_names[vi], eff_entries[fi].f });
+                        row[fi] = try allocator.print("{s}/{s}_{d:0>4}.png", .{ eff_folder, variant_names[vi], eff_entries[fi].f });
                         row_f += 1;
                     }
                     block[vi] = row;
@@ -516,7 +517,7 @@ fn freeEntries(allocator: std.mem.Allocator, entries: []FrameEntry) void {
 ///   .frames = .{ .{ .f = 1, .run = 2 }, 2 }   // per-slot holds/markers
 /// The returned slice and any `marker` strings are owned by the caller
 /// (free via `freeEntries`); on error nothing is leaked.
-fn parseFrames(allocator: std.mem.Allocator, zoir: Zoir, node: Zoir.Node.Index) ![]FrameEntry {
+fn parseFrames(allocator: std.mem.Allocator, zoir: *const Zoir, node: Zoir.Node.Index) ![]FrameEntry {
     switch (node.get(zoir)) {
         // Count fast-path — a bare int N.
         .int_literal => {
@@ -555,7 +556,7 @@ fn parseFrames(allocator: std.mem.Allocator, zoir: Zoir, node: Zoir.Node.Index) 
 /// One element of an entry-list `frames`: a bare int index (run 1) or a
 /// struct literal with `f` (required), `run` (default 1), and an
 /// optional `marker` string (duped onto the heap).
-fn parseFrameEntry(allocator: std.mem.Allocator, zoir: Zoir, node: Zoir.Node.Index) !FrameEntry {
+fn parseFrameEntry(allocator: std.mem.Allocator, zoir: *const Zoir, node: Zoir.Node.Index) !FrameEntry {
     switch (node.get(zoir)) {
         .int_literal => {
             const f = try getSmallInt(zoir, node);
@@ -579,7 +580,7 @@ fn parseFrameEntry(allocator: std.mem.Allocator, zoir: Zoir, node: Zoir.Node.Ind
     }
 }
 
-fn findField(zoir: Zoir, node: Zoir.Node.Index, name: []const u8) ?Zoir.Node.Index {
+fn findField(zoir: *const Zoir, node: Zoir.Node.Index, name: []const u8) ?Zoir.Node.Index {
     switch (node.get(zoir)) {
         .struct_literal => |s| {
             var i: u32 = 0;
@@ -592,14 +593,14 @@ fn findField(zoir: Zoir, node: Zoir.Node.Index, name: []const u8) ?Zoir.Node.Ind
     }
 }
 
-fn getString(zoir: Zoir, node: Zoir.Node.Index) ![]const u8 {
+fn getString(zoir: *const Zoir, node: Zoir.Node.Index) ![]const u8 {
     return switch (node.get(zoir)) {
         .string_literal => |s| s,
         else => error.ExpectedString,
     };
 }
 
-fn getSmallInt(zoir: Zoir, node: Zoir.Node.Index) !i32 {
+fn getSmallInt(zoir: *const Zoir, node: Zoir.Node.Index) !i32 {
     return switch (node.get(zoir)) {
         .int_literal => |il| switch (il) {
             .small => |v| v,
@@ -609,7 +610,7 @@ fn getSmallInt(zoir: Zoir, node: Zoir.Node.Index) !i32 {
     };
 }
 
-fn getFloat(zoir: Zoir, node: Zoir.Node.Index) !f32 {
+fn getFloat(zoir: *const Zoir, node: Zoir.Node.Index) !f32 {
     return switch (node.get(zoir)) {
         .float_literal => |f| @floatCast(f),
         // A bare `.speed = 4` (int) is accepted as 4.0.
@@ -621,7 +622,7 @@ fn getFloat(zoir: Zoir, node: Zoir.Node.Index) !f32 {
     };
 }
 
-fn getEnumName(zoir: Zoir, node: Zoir.Node.Index) ![]const u8 {
+fn getEnumName(zoir: *const Zoir, node: Zoir.Node.Index) ![]const u8 {
     return switch (node.get(zoir)) {
         .enum_literal => |nts| nts.get(zoir),
         else => error.ExpectedEnum,
