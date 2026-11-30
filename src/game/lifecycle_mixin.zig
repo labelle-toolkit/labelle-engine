@@ -167,8 +167,8 @@ pub fn Mixin(comptime Game: type) type {
                     self.hooks = receiver;
                     // Inject game pointer into hook structs that declare game_ptr
                     const merged = receiver.*;
-                    inline for (std.meta.fields(@TypeOf(merged.receivers))) |field| {
-                        const hook_ptr = @field(merged.receivers, field.name);
+                    inline for (@typeInfo(@TypeOf(merged.receivers)).@"struct".field_names) |field_name| {
+                        const hook_ptr = @field(merged.receivers, field_name);
                         const HookType = @typeInfo(@TypeOf(hook_ptr)).pointer.child;
                         if (@hasField(HookType, "game_ptr")) {
                             hook_ptr.game_ptr = @ptrCast(self);
@@ -211,9 +211,9 @@ pub fn Mixin(comptime Game: type) type {
         /// budget actually goes.
         fn bindHookContexts(comptime HookType: type, hook_ptr: anytype, self: *Game) void {
             if (comptime @typeInfo(HookType) != .@"struct") return;
-            inline for (std.meta.fields(HookType)) |f| {
-                if (comptime f.type == hooks_types.HookContext) {
-                    @field(hook_ptr, f.name) = hooks_types.HookContext.bind(Game, self);
+            inline for (@typeInfo(HookType).@"struct".field_names, @typeInfo(HookType).@"struct".field_types) |f_name, f_type| {
+                if (comptime f_type == hooks_types.HookContext) {
+                    @field(hook_ptr, f_name) = hooks_types.HookContext.bind(Game, self);
                 }
             }
         }

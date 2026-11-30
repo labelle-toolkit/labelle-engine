@@ -312,7 +312,7 @@ pub fn Mixin(comptime Game: type) type {
         pub const tracks_direct_uploads = tracks;
 
         fn retainDirectTexture(world: *Game.World, id: u32, file_type: [:0]const u8, data: []const u8) !void {
-            const ft = try world.allocator.dupeZ(u8, file_type);
+            const ft = try world.allocator.dupeSentinel(u8, file_type, 0);
             errdefer world.allocator.free(ft);
             const bytes = try world.allocator.dupe(u8, data);
             errdefer world.allocator.free(bytes);
@@ -349,7 +349,7 @@ pub fn Mixin(comptime Game: type) type {
         }
 
         fn invalidateWorldDirectTextures(world: *Game.World) void {
-            const Param = @typeInfo(@TypeOf(Renderer.invalidateTexture)).@"fn".params[1].type.?;
+            const Param = @typeInfo(@TypeOf(Renderer.invalidateTexture)).@"fn".param_types[1].?;
             var it = world.direct_textures.keyIterator();
             while (it.next()) |id| {
                 world.renderer.invalidateTexture(normalizeHandle(Param, id.*));
@@ -381,7 +381,7 @@ pub fn Mixin(comptime Game: type) type {
         }
 
         fn reuploadWorldDirectTextures(world: *Game.World) void {
-            const Param = @typeInfo(@TypeOf(Renderer.reuploadTextureFromMemory)).@"fn".params[1].type.?;
+            const Param = @typeInfo(@TypeOf(Renderer.reuploadTextureFromMemory)).@"fn".param_types[1].?;
             var it = world.direct_textures.iterator();
             var ok: usize = 0;
             while (it.next()) |entry| {
@@ -871,7 +871,7 @@ pub fn Mixin(comptime Game: type) type {
             // than a `Renderer.TextureId` decl. The real `GfxRenderer`
             // wrapper does not declare one — only the test mock did, which
             // is why this compiled here and failed in a game.
-            const Param = @typeInfo(@TypeOf(Renderer.nativeTextureId)).@"fn".params[1].type.?;
+            const Param = @typeInfo(@TypeOf(Renderer.nativeTextureId)).@"fn".param_types[1].?;
             const typed: Param = normalizeHandle(Param, tex_id);
             return self.renderer.nativeTextureId(typed);
         }
@@ -910,7 +910,7 @@ pub fn Mixin(comptime Game: type) type {
             // OWN signature rather than a `Renderer.TextureId` decl — the real
             // `GfxRenderer` wrapper declares no such type, and keying on one is
             // exactly what shipped a broken v2.12.0 for `nativeTextureId`.
-            const Param = @typeInfo(@TypeOf(Renderer.unloadTexture)).@"fn".params[1].type.?;
+            const Param = @typeInfo(@TypeOf(Renderer.unloadTexture)).@"fn".param_types[1].?;
             const typed: Param = normalizeHandle(Param, tex_id);
             self.renderer.unloadTexture(typed);
         }

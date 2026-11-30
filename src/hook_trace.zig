@@ -541,17 +541,17 @@ pub fn renderScalars(comptime T: type, value: T, buf: []u8) u16 {
     var w = std.Io.Writer.fixed(buf);
     if (@typeInfo(T) != .@"struct") return 0;
     var first = true;
-    inline for (std.meta.fields(T)) |f| {
-        const keep = switch (@typeInfo(f.type)) {
+    inline for (@typeInfo(T).@"struct".field_names, @typeInfo(T).@"struct".field_types) |f_name, f_type| {
+        const keep = switch (@typeInfo(f_type)) {
             .int, .comptime_int, .float, .comptime_float, .bool, .@"enum" => true,
             else => false,
         };
         if (keep) {
             if (!first) w.writeAll(" ") catch return @intCast(w.end);
             first = false;
-            switch (@typeInfo(f.type)) {
-                .@"enum" => w.print("{s}=.{s}", .{ f.name, @tagName(@field(value, f.name)) }) catch return @intCast(w.end),
-                else => w.print("{s}={any}", .{ f.name, @field(value, f.name) }) catch return @intCast(w.end),
+            switch (@typeInfo(f_type)) {
+                .@"enum" => w.print("{s}=.{s}", .{ f_name, @tagName(@field(value, f_name)) }) catch return @intCast(w.end),
+                else => w.print("{s}={any}", .{ f_name, @field(value, f_name) }) catch return @intCast(w.end),
             }
         }
     }

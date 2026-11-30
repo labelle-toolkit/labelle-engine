@@ -434,11 +434,11 @@ test "AnimationDef: no-override defs keep base-identical per-variant rows (#684)
     // Every per-variant row of a def WITHOUT overrides must equal the
     // base row — meta, beat→slot, markers, and names all agree across
     // variants (the #684 byte-identity guarantee, checked per lookup).
-    inline for (@typeInfo(TestAnim.clips).@"enum".fields) |cf| {
-        const clip: TestAnim.clips = @fromBackingInt(@intCast(cf.value));
+    inline for (@typeInfo(TestAnim.clips).@"enum".field_values) |cf_value| {
+        const clip: TestAnim.clips = @fromBackingInt(@intCast(cf_value));
         const base = TestAnim.clipMeta(clip);
-        inline for (@typeInfo(TestAnim.variants).@"enum".fields) |vf| {
-            const variant: TestAnim.variants = @fromBackingInt(@intCast(vf.value));
+        inline for (@typeInfo(TestAnim.variants).@"enum".field_values) |vf_value| {
+            const variant: TestAnim.variants = @fromBackingInt(@intCast(vf_value));
             const m = TestAnim.clipMetaFor(clip, variant);
             try testing.expectEqual(base.frame_count, m.frame_count);
             try testing.expectEqual(base.entry_count, m.entry_count);

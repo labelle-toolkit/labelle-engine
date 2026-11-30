@@ -134,9 +134,9 @@ fn walkMerged(
     const Receivers = @TypeOf(merged.receivers);
     // The generated table claims to be index-aligned with THIS tuple; if
     // it is not, every id below is attached to the wrong receiver (#727).
-    trace.assertTableAligned(std.meta.fields(Receivers).len);
+    trace.assertTableAligned(@typeInfo(Receivers).@"struct".field_names.len);
     var ran: u32 = 0;
-    inline for (0..std.meta.fields(Receivers).len) |i| {
+    inline for (0..@typeInfo(Receivers).@"struct".field_names.len) |i| {
         const recv = merged.receivers[i];
         const Base = core.UnwrapReceiver(@TypeOf(recv));
         if (comptime @hasDecl(Base, name)) {

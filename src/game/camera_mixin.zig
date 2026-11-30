@@ -196,7 +196,7 @@ pub fn Mixin(comptime Game: type) type {
             if (LayerEnum == void) return false;
             if (@typeInfo(LayerEnum) != .@"enum") return false;
             if (!@hasDecl(LayerEnum, "config")) return false;
-            const Cfg = @TypeOf(@field(LayerEnum, @typeInfo(LayerEnum).@"enum".fields[0].name).config());
+            const Cfg = @TypeOf(@field(LayerEnum, @typeInfo(LayerEnum).@"enum".field_names[0]).config());
             return @hasField(Cfg, "camera");
         }
 

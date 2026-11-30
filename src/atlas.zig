@@ -68,7 +68,7 @@ pub const FindSpriteResult = struct {
 ///   const atlas = ComptimeAtlas(@import("characters_frames.zon"));
 ///   const sprite = atlas.get("idle_0001").?;
 pub fn ComptimeAtlas(comptime frames: anytype) type {
-    const fields = @typeInfo(@TypeOf(frames)).@"struct".fields;
+    const fields = @typeInfo(@TypeOf(frames)).@"struct".field_names;
 
     return struct {
         pub const count: usize = fields.len;
@@ -76,7 +76,7 @@ pub fn ComptimeAtlas(comptime frames: anytype) type {
         pub const sprites: [fields.len]SpriteData = blk: {
             var result: [fields.len]SpriteData = undefined;
             for (fields, 0..) |field, i| {
-                const f = @field(frames, field.name);
+                const f = @field(frames, field);
                 result[i] = .{
                     .x = @intCast(f.x),
                     .y = @intCast(f.y),
@@ -88,7 +88,7 @@ pub fn ComptimeAtlas(comptime frames: anytype) type {
                     .source_height = @intCast(f.orig_h),
                     .offset_x = @intCast(f.source_x),
                     .offset_y = @intCast(f.source_y),
-                    .name = field.name,
+                    .name = field,
                 };
             }
             break :blk result;
@@ -97,7 +97,7 @@ pub fn ComptimeAtlas(comptime frames: anytype) type {
         pub const names: [fields.len][]const u8 = blk: {
             var result: [fields.len][]const u8 = undefined;
             for (fields, 0..) |field, i| {
-                result[i] = field.name;
+                result[i] = field;
             }
             break :blk result;
         };

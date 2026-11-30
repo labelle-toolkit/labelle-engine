@@ -493,15 +493,15 @@ pub fn PrefabRefresh(comptime GameType: type, comptime Components: type) type {
         fn preserveEntityRefs(comptime T: type, game: *GameType, entity: Entity, prev: T) void {
             const cur = game.ecs_backend.getComponent(entity, T) orelse return;
             const ref_fields = comptime core.getEntityRefFields(T);
-            inline for (@typeInfo(T).@"struct".fields) |field| {
+            inline for (@typeInfo(T).@"struct".field_names, @typeInfo(T).@"struct".field_types) |field_name, field_type| {
                 const is_ref = comptime blk: {
-                    if (field.type == []const u64) break :blk true;
+                    if (field_type == []const u64) break :blk true;
                     for (ref_fields) |rf| {
-                        if (std.mem.eql(u8, rf, field.name)) break :blk true;
+                        if (std.mem.eql(u8, rf, field_name)) break :blk true;
                     }
                     break :blk false;
                 };
-                if (is_ref) @field(cur, field.name) = @field(prev, field.name);
+                if (is_ref) @field(cur, field_name) = @field(prev, field_name);
             }
         }
     };

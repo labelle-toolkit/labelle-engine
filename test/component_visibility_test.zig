@@ -261,7 +261,7 @@ const BigN = 400; // components per map → 400 globals + 400 privates = 800 tot
 fn manyMap(comptime prefix: []const u8, comptime start: usize, comptime n: usize, comptime T: type) type {
     @setEvalBranchQuota(1_000_000);
     var field_names: [n][:0]const u8 = undefined;
-    var attrs: [n]std.builtin.Type.StructField.Attributes = undefined;
+    var attrs: [n]std.lang.Type.Struct.FieldAttributes = undefined;
     for (&field_names, &attrs, 0..) |*nm, *a, i| {
         nm.* = std.fmt.comptimePrint("{s}{d}", .{ prefix, start + i });
         a.* = .{ .@"comptime" = true, .default_value_ptr = @as(*const type, &T) };

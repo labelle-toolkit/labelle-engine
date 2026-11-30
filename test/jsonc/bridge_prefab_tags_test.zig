@@ -61,15 +61,15 @@ fn setupFixture(
 ) !TestFixture {
     try tmp_dir.dir.createDir(std.testing.io, "prefabs", .default_dir);
 
-    inline for (std.meta.fields(@TypeOf(prefab_files))) |field| {
-        const path = try std.fmt.allocPrint(testing.allocator, "prefabs/{s}.jsonc", .{field.name});
+    inline for (@typeInfo(@TypeOf(prefab_files)).@"struct".field_names) |field_name| {
+        const path = try testing.allocator.print("prefabs/{s}.jsonc", .{field_name});
         defer testing.allocator.free(path);
-        try tmp_dir.dir.writeFile(std.testing.io, .{ .sub_path = path, .data = @field(prefab_files, field.name) });
+        try tmp_dir.dir.writeFile(std.testing.io, .{ .sub_path = path, .data = @field(prefab_files, field_name) });
     }
 
     var buf: [std.fs.max_path_bytes]u8 = undefined;
     const _len = try tmp_dir.dir.realPath(std.testing.io, &buf); const dir_path = buf[0.._len];
-    const prefab_dir = try std.fmt.allocPrint(testing.allocator, "{s}/prefabs", .{dir_path});
+    const prefab_dir = try testing.allocator.print("{s}/prefabs", .{dir_path});
     errdefer testing.allocator.free(prefab_dir);
 
     var game = TestGame.init(testing.allocator);
@@ -276,7 +276,7 @@ test "jsonc_scene_bridge: scene-declared children on a prefab reference are a §
     var buf: [std.fs.max_path_bytes]u8 = undefined;
     const _len = try tmp_dir.dir.realPath(std.testing.io, &buf);
     const dir_path = buf[0.._len];
-    const prefab_dir = try std.fmt.allocPrint(testing.allocator, "{s}/prefabs", .{dir_path});
+    const prefab_dir = try testing.allocator.print("{s}/prefabs", .{dir_path});
     defer testing.allocator.free(prefab_dir);
 
     var game = TestGame.init(testing.allocator);

@@ -352,13 +352,13 @@ const Game = struct {
 };
 
 test "a runner over hundreds of scripts compiles, counts them all and keeps every State" {
-    try std.testing.expectEqual(@as(usize, SCRIPTS), @typeInfo(ManyScripts).@"struct".decls.len);
+    try std.testing.expectEqual(@as(usize, SCRIPTS), @typeInfo(ManyScripts).@"struct".decl_names.len);
     try std.testing.expectEqual(@as(usize, SCRIPTS), Runner.script_count);
 
     var runner = Runner.init(std.testing.allocator, &{});
     defer runner.deinit();
     // One State field per stateful script: a third of them.
-    try std.testing.expectEqual(@as(usize, SCRIPTS / 3), @typeInfo(@TypeOf(runner.states)).@"struct".fields.len);
+    try std.testing.expectEqual(@as(usize, SCRIPTS / 3), @typeInfo(@TypeOf(runner.states)).@"struct".field_names.len);
 
     var game = Game{};
     runner.setup(&game);
