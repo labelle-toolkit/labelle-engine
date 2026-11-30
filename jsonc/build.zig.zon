@@ -2,7 +2,7 @@
     .fingerprint = 0x646d5544ac87c8,
     .name = .jsonc,
     .version = "0.1.0",
-    .minimum_zig_version = "0.15.2",
+    .minimum_zig_version = "0.17.1",
     .dependencies = .{
         .zspec = .{
             .url = "https://github.com/apotema/zspec/archive/v0.8.0.tar.gz",
