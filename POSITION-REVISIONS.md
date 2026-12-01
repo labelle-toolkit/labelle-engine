@@ -49,8 +49,9 @@ raw-hierarchy invalidation advance `dependencyRevision()`. Ordinary tracked
 workers moving do not advance it unless explicitly enrolled in this group.
 
 `watchComponentDependency(T)` enrolls a component type: shared add/set/remove/
-setField and the authored scene writer advance the same group when that type
-changes. This catches new graph nodes as well as link/stair edits. Registration
+setField, `setPosition`/`setWorldPosition` (for `Position`), entity destruction
+and the authored scene writer advance the same group when that type changes.
+Destruction only sees registered and built-in component types. This catches new graph nodes as well as link/stair edits. Registration
 can fail with OOM; consumers must not publish a cache if registration failed.
 The token is conservative and scoped to the world, not a component value hash.
 
@@ -87,8 +88,9 @@ Cancellation leaves work pending. Destruction unlinks the slot before recycling;
 reset clears the queue. Graph consumers can call `markAllPending` on graph changes.
 
 `watchMembership(T)` and `membership_revision` provide a separate discovery
-signal. Shared add/set/remove and authored custom-component writes notify actual
-membership changes; field updates do not. A raw ECS add/remove must call
+signal. Shared add/set/remove, first-time `setPosition`, entity destruction
+(registered and built-in types) and authored custom-component writes notify
+actual membership changes; field updates do not. A raw ECS add/remove must call
 `game.invalidateComponentMembership(T)`. This does not invalidate graph watches
 or position freshness by itself. A consumer must filter entities that have left
 its domain and unwatch them; position tracking is not a domain registry.

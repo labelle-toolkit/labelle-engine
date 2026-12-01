@@ -259,3 +259,26 @@ test "snapshot executor joins delayed work and reuses its worker across batches"
     for (job.values) |value| try testing.expectEqual(@as(u32, 8), value);
     try testing.expectEqual(@as(u32, 0), executor.state.load(.acquire));
 }
+
+test "position setters notify Position component and membership watches" {
+    var game = Game.init(testing.allocator);
+    defer game.deinit();
+    const r = &game.active_world.position_revisions;
+    try game.watchComponentDependency(core.Position);
+    try r.watchMembership(testing.allocator, core.Position);
+    const e = game.createEntity();
+    var dependency = game.dependencyRevision();
+    var membership = r.membership_revision;
+    game.setPosition(e, .{ .x = 1 });
+    try testing.expect(game.dependencyRevision() != dependency);
+    try testing.expect(r.membership_revision != membership);
+    dependency = game.dependencyRevision();
+    membership = r.membership_revision;
+    game.setPosition(e, .{ .x = 2 });
+    try testing.expect(game.dependencyRevision() != dependency);
+    try testing.expectEqual(membership, r.membership_revision);
+    dependency = game.dependencyRevision();
+    game.setWorldPosition(e, .{ .x = 3 });
+    try testing.expect(game.dependencyRevision() != dependency);
+    try testing.expectEqual(membership, r.membership_revision);
+}

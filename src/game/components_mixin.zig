@@ -98,6 +98,8 @@ pub fn Mixin(comptime Game: type) type {
             // time an entity moves (#653).
             const is_update = self.ecs_backend.hasComponent(entity, Position);
             if (!is_update) self.bumpRoster();
+            invalidateComponentDependency(self, Position);
+            if (!is_update) invalidateComponentMembership(self, Position);
             self.ecs_backend.addComponent(entity, pos);
             invalidatePosition(self, entity);
             self.renderer.markPositionDirtyWithChildren(EcsImpl, self.ecs_backend, entity);
@@ -180,6 +182,11 @@ pub fn Mixin(comptime Game: type) type {
             defer self.component_removals = previous;
             inline for (comptime destructionTypes()) |T| {
                 if (self.ecs_backend.entityExists(entity) and self.ecs_backend.hasComponent(entity, T)) {
+                    // Destruction drops the component without removeComponent,
+                    // so component dependency and membership watches are
+                    // notified here (registered and built-in types only).
+                    invalidateComponentDependency(self, T);
+                    invalidateComponentMembership(self, T);
                     fireRemoval(self, entity, T);
                     completed[completed_count] = .{
                         .entity = @intCast(entity),
@@ -454,16 +461,17 @@ pub fn Mixin(comptime Game: type) type {
                 var updated = comp_ptr.*;
                 @field(updated, @tagName(field)) = value;
                 setParent(self, entity, updated.entity, .{ .inherit_rotation = updated.inherit_rotation, .inherit_scale = updated.inherit_scale });
-                if (self.ecs_backend.getComponent(entity, Parent)) |actual| notifyComponentChanged(self, entity, actual);
-                return;
+                const actual = self.ecs_backend.getComponent(entity, Parent) orelse return;
+                notifyComponentChanged(self, entity, actual);
+            } else {
+                @field(comp_ptr.*, @tagName(field)) = value;
+                if (T == Children) self.active_world.position_revisions.invalidateHierarchy();
+                if (T == Position) {
+                    invalidatePosition(self, entity);
+                    self.renderer.markPositionDirtyWithChildren(EcsImpl, self.ecs_backend, entity);
+                }
+                notifyComponentChanged(self, entity, comp_ptr);
             }
-            @field(comp_ptr.*, @tagName(field)) = value;
-            if (T == Children) self.active_world.position_revisions.invalidateHierarchy();
-            if (T == Position) {
-                invalidatePosition(self, entity);
-                self.renderer.markPositionDirtyWithChildren(EcsImpl, self.ecs_backend, entity);
-            }
-            notifyComponentChanged(self, entity, comp_ptr);
             emitChange(self, entity, T, .set);
             if (!self.ecs_backend.entityExists(entity) or !self.ecs_backend.hasComponent(entity, T)) return;
             if (@typeInfo(T) == .@"struct" and @hasDecl(T, "onSet")) {

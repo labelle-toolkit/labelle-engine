@@ -55,6 +55,7 @@ const Recorder = struct {
     switch_world_on_remove: bool = false,
     hook_switch_blocked: bool = false,
     switch_world_on_write: bool = false,
+    parent_sets: usize = 0,
 
     pub fn component_changed(self: *Recorder, p: engine.ComponentChangeInfo(u32)) void {
         const game = self.ctx.gameAs(Game);
@@ -65,6 +66,7 @@ const Recorder = struct {
             self.last_change = p.change;
             self.last_x = game.getPosition(p.entity_id).x;
         }
+        if (std.mem.eql(u8, p.component_name, @typeName(Game.ParentComp)) and p.change == .set) self.parent_sets += 1;
         if (std.mem.eql(u8, p.component_name, @typeName(Footprint)) and p.change == .removing) {
             std.debug.assert(game.getComponent(p.entity_id, Footprint) != null);
             self.removing += 1;
@@ -267,4 +269,41 @@ test "write notification cannot redirect onSet to a component in another world" 
     try testing.expectEqual(@as(f32, 4), game.getComponent(entity, Footprint).?.width);
     try game.setActiveWorld("destination");
     try testing.expectEqual(@as(f32, 9), game.getComponent(other, Footprint).?.width);
+}
+
+test "Parent field writes still publish a native change hook" {
+    var recorder = Recorder{};
+    var game = Game.init(testing.allocator);
+    defer game.deinit();
+    game.setHooks(&recorder);
+    const a = game.createEntity();
+    const b = game.createEntity();
+    const child = game.createEntity();
+    game.setParent(child, a, .{});
+    game.setField(Game.ParentComp, .entity, child, b);
+    try testing.expectEqual(@as(usize, 1), recorder.parent_sets);
+    try testing.expectEqual(child, game.getChildren(b)[0]);
+}
+
+test "destroying an entity notifies watches on the registered components it carries" {
+    var recorder = Recorder{};
+    var game = Game.init(testing.allocator);
+    defer game.deinit();
+    game.setHooks(&recorder);
+    try game.watchComponentDependency(Footprint);
+    try game.active_world.position_revisions.watchMembership(testing.allocator, Footprint);
+    const destroyed = game.createEntity();
+    const destroyed_only = game.createEntity();
+    game.addComponent(destroyed, Footprint{});
+    game.addComponent(destroyed_only, Footprint{});
+    var dependency = game.dependencyRevision();
+    var membership = game.active_world.position_revisions.membership_revision;
+    game.destroyEntity(destroyed);
+    try testing.expect(game.dependencyRevision() != dependency);
+    try testing.expect(game.active_world.position_revisions.membership_revision != membership);
+    dependency = game.dependencyRevision();
+    membership = game.active_world.position_revisions.membership_revision;
+    game.destroyEntityOnly(destroyed_only);
+    try testing.expect(game.dependencyRevision() != dependency);
+    try testing.expect(game.active_world.position_revisions.membership_revision != membership);
 }

@@ -17,7 +17,7 @@ pub const SnapshotExecutor = struct {
     /// Returns whether the worker lane ran. Unsupported targets or spawn
     /// failure execute exactly the same batch serially. Never spawn per item.
     pub fn run(self: *SnapshotExecutor, context: *anyopaque, count: usize, work: Work) bool {
-        if (comptime builtin.single_threaded or builtin.os.tag == .freestanding or builtin.os.tag == .wasi) {
+        if (comptime builtin.single_threaded or builtin.target.os.tag == .freestanding or builtin.target.os.tag == .wasi) {
             work(context, 0, count);
             return false;
         }
@@ -47,7 +47,9 @@ pub const SnapshotExecutor = struct {
     fn loop(self: *SnapshotExecutor) void {
         while (true) {
             switch (self.state.load(.acquire)) {
-                0 => sleepNs(100 * std.time.ns_per_us),
+                // Windows Sleep has millisecond granularity; 100us would
+                // truncate to Sleep(0) and spin a core while idle.
+                0 => sleepNs(if (builtin.target.os.tag == .windows) std.time.ns_per_ms else 100 * std.time.ns_per_us),
                 1 => {
                     self.work(self.context, 0, self.end);
                     self.state.store(0, .release);
