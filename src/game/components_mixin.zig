@@ -258,6 +258,11 @@ pub fn Mixin(comptime Game: type) type {
             self.assertEntityAlive(parent_entity, "setParent (parent)");
             if (hierarchy.wouldCreateCycle(EcsImpl, Parent, self.ecs_backend, child, parent_entity)) return;
 
+            invalidateComponentDependency(self, Parent);
+            invalidateComponentDependency(self, Children);
+            if (!self.ecs_backend.hasComponent(child, Parent)) invalidateComponentMembership(self, Parent);
+            if (!self.ecs_backend.hasComponent(parent_entity, Children)) invalidateComponentMembership(self, Children);
+
             if (self.ecs_backend.getComponent(child, Parent)) |old_parent_comp| {
                 if (self.ecs_backend.getComponent(old_parent_comp.entity, Children)) |old_children| {
                     old_children.removeChild(child);
@@ -321,6 +326,9 @@ pub fn Mixin(comptime Game: type) type {
         /// would corrupt an unrelated live entity's list.
         pub fn detachFromParent(self: *Game, child: Entity) void {
             const parent_comp = self.ecs_backend.getComponent(child, Parent) orelse return;
+            invalidateComponentDependency(self, Parent);
+            invalidateComponentDependency(self, Children);
+            invalidateComponentMembership(self, Parent);
             if (self.ecs_backend.entityExists(parent_comp.entity)) {
                 if (self.ecs_backend.getComponent(parent_comp.entity, Children)) |children_comp| {
                     children_comp.removeChild(child);
@@ -487,8 +495,16 @@ pub fn Mixin(comptime Game: type) type {
             // The outer removal owns deletion; keep data readable until both
             // the native hook and the type callback have returned.
             if (isRemoving(self, entity, T)) return;
-            if (self.active_world.position_revisions.watchesMembership(T) and self.ecs_backend.hasComponent(entity, T)) invalidateComponentMembership(self, T);
+            const had_component = self.ecs_backend.hasComponent(entity, T);
+            if (had_component) invalidateComponentMembership(self, T);
             invalidateComponentDependency(self, T);
+            // Invalidate again once removal completes (or a callback ended
+            // it early): a cache refreshed from inside a removal callback
+            // still saw the attached component.
+            defer {
+                invalidateComponentDependency(self, T);
+                if (had_component) invalidateComponentMembership(self, T);
+            }
             fireRemoval(self, entity, T);
             if (!self.ecs_backend.entityExists(entity) or !self.ecs_backend.hasComponent(entity, T)) return;
             // Free `Children`'s heap list before the by-value drop — the

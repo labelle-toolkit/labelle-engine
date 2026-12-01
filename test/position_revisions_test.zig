@@ -282,3 +282,35 @@ test "position setters notify Position component and membership watches" {
     try testing.expect(game.dependencyRevision() != dependency);
     try testing.expectEqual(membership, r.membership_revision);
 }
+
+test "hierarchy setters notify Parent and Children component and membership watches" {
+    var game = Game.init(testing.allocator);
+    defer game.deinit();
+    const r = &game.active_world.position_revisions;
+    try game.watchComponentDependency(Game.ParentComp);
+    try r.watchMembership(testing.allocator, Game.ParentComp);
+    try r.watchMembership(testing.allocator, Game.ChildrenComp);
+    const a = game.createEntity();
+    const b = game.createEntity();
+    const child = game.createEntity();
+    var dependency = game.dependencyRevision();
+    var membership = r.membership_revision;
+    game.setParent(child, a, .{});
+    try testing.expect(game.dependencyRevision() != dependency);
+    try testing.expect(r.membership_revision != membership);
+    dependency = game.dependencyRevision();
+    membership = r.membership_revision;
+    game.setParent(child, b, .{});
+    try testing.expect(game.dependencyRevision() != dependency);
+    // `b` gained a Children component.
+    try testing.expect(r.membership_revision != membership);
+    dependency = game.dependencyRevision();
+    membership = r.membership_revision;
+    game.setParent(child, a, .{});
+    try testing.expect(game.dependencyRevision() != dependency);
+    try testing.expectEqual(membership, r.membership_revision);
+    dependency = game.dependencyRevision();
+    game.removeParent(child);
+    try testing.expect(game.dependencyRevision() != dependency);
+    try testing.expect(r.membership_revision != membership);
+}

@@ -9,6 +9,10 @@ pub const SnapshotExecutor = struct {
     pub const Work = *const fn (*anyopaque, usize, usize) void;
     thread: ?std.Thread = null,
     attempted: bool = false,
+    /// Set by the worker once its loop runs. Until then batches run
+    /// serially, so the caller never waits on a thread that has not started
+    /// (on some hosts a new thread starts only after the caller yields).
+    ready: std.atomic.Value(bool) = .init(false),
     state: std.atomic.Value(u32) = .init(0), // idle / work / stop
     context: *anyopaque = undefined,
     work: Work = undefined,
@@ -29,7 +33,7 @@ pub const SnapshotExecutor = struct {
             self.attempted = true;
             self.thread = std.Thread.spawn(.{}, loop, .{self}) catch null;
         }
-        if (self.thread == null) {
+        if (self.thread == null or !self.ready.load(.acquire)) {
             work(context, 0, count);
             return false;
         }
@@ -45,6 +49,7 @@ pub const SnapshotExecutor = struct {
     }
 
     fn loop(self: *SnapshotExecutor) void {
+        self.ready.store(true, .release);
         while (true) {
             switch (self.state.load(.acquire)) {
                 // Windows Sleep has millisecond granularity; 100us would
