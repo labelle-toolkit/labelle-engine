@@ -172,6 +172,30 @@ pub fn Mixin(comptime Game: type) type {
             }
         }
 
+        /// Which registered/built-in component types `entity` carries. Taken
+        /// just before backend destruction so the watches can be advanced
+        /// again afterwards (`invalidateDestroyedComponentWatches`).
+        pub const DestroyedComponents = std.StaticBitSet(destructionTypes().len);
+
+        pub fn destroyedComponents(self: *Game, entity: Entity) DestroyedComponents {
+            var attached: DestroyedComponents = .empty;
+            inline for (comptime destructionTypes(), 0..) |T, i| {
+                if (self.ecs_backend.hasComponent(entity, T)) attached.set(i);
+            }
+            return attached;
+        }
+
+        /// Run after backend destruction: a cache refreshed inside a removal
+        /// callback saw the components still attached.
+        pub fn invalidateDestroyedComponentWatches(self: *Game, attached: DestroyedComponents) void {
+            inline for (comptime destructionTypes(), 0..) |T, i| {
+                if (attached.isSet(i)) {
+                    invalidateComponentDependency(self, T);
+                    invalidateComponentMembership(self, T);
+                }
+            }
+        }
+
         pub fn fireEntityRemovals(self: *Game, entity: Entity) void {
             // Keep completed removals guarded until the entire callback pass
             // finishes: a later sibling callback may try to remove an earlier

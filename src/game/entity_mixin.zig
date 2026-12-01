@@ -320,7 +320,9 @@ pub fn Mixin(comptime Game: type) type {
             self.invalidatePosition(entity);
             if (self.ecs_backend.getComponent(entity, Children)) |cc| cc.deinit(self.allocator);
             self.active_world.position_revisions.forget(@intCast(entity));
+            const destroyed_components = @import("components_mixin.zig").Mixin(Game).destroyedComponents(self, entity);
             self.ecs_backend.destroyEntity(entity);
+            @import("components_mixin.zig").Mixin(Game).invalidateDestroyedComponentWatches(self, destroyed_components);
             self.bumpRoster();
             recordTombstone(self, entity);
             self.emitHook(.{ .entity_destroyed = .{ .entity_id = entity } });
@@ -379,7 +381,9 @@ pub fn Mixin(comptime Game: type) type {
             self.renderer.untrackEntity(entity);
             self.releaseTilemap(entity);
             self.active_world.position_revisions.forget(@intCast(entity));
+            const destroyed_components = @import("components_mixin.zig").Mixin(Game).destroyedComponents(self, entity);
             self.ecs_backend.destroyEntity(entity);
+            @import("components_mixin.zig").Mixin(Game).invalidateDestroyedComponentWatches(self, destroyed_components);
             self.bumpRoster();
             recordTombstone(self, entity);
             self.emitHook(.{ .entity_destroyed = .{ .entity_id = entity } });

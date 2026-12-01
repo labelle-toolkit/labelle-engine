@@ -323,3 +323,22 @@ test "a cache refreshed inside a removal callback is stale once the removal comp
     try testing.expectEqual(@as(usize, 1), recorder.removing);
     try testing.expect(game.dependencyRevision() != recorder.revision_at_removing);
 }
+
+test "a cache refreshed inside a destruction callback is stale once the entity is gone" {
+    remove_action = .none;
+    var recorder = Recorder{};
+    var game = Game.init(testing.allocator);
+    defer game.deinit();
+    game.setHooks(&recorder);
+    try game.watchComponentDependency(Footprint);
+    const destroyed = game.createEntity();
+    const destroyed_only = game.createEntity();
+    game.addComponent(destroyed, Footprint{});
+    game.addComponent(destroyed_only, Footprint{});
+    game.destroyEntity(destroyed);
+    try testing.expectEqual(@as(usize, 1), recorder.removing);
+    try testing.expect(game.dependencyRevision() != recorder.revision_at_removing);
+    game.destroyEntityOnly(destroyed_only);
+    try testing.expectEqual(@as(usize, 2), recorder.removing);
+    try testing.expect(game.dependencyRevision() != recorder.revision_at_removing);
+}
