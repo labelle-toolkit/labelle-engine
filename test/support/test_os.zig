@@ -15,10 +15,13 @@ const kernel32 = struct {
     extern "kernel32" fn GetCurrentProcessId() callconv(.winapi) u32;
 };
 
-/// Sleep for about `ns` nanoseconds. Windows rounds down to milliseconds.
+/// Sleep for about `ns` nanoseconds. Windows sleeps in whole milliseconds,
+/// so a positive wait rounds UP: `Sleep(0)` may return at once, and a frame
+/// loop asking for 200 µs would spin through its budget without waiting.
 pub fn sleepNs(ns: u64) void {
     if (is_windows) {
-        kernel32.Sleep(@intCast(@min(ns / std.time.ns_per_ms, std.math.maxInt(u32))));
+        const ms = std.math.divCeil(u64, ns, std.time.ns_per_ms) catch unreachable;
+        kernel32.Sleep(@intCast(@min(ms, std.math.maxInt(u32))));
         return;
     }
     var req: std.c.timespec = .{
