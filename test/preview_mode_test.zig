@@ -137,6 +137,9 @@ const LoopbackHarness = struct {
     read_len: usize = 0,
 
     fn init() !LoopbackHarness {
+        // The harness reads its port with POSIX getsockname, which fails on
+        // Windows: skip there even when a test forgot skipIfWindows().
+        try skipIfWindows();
         const addr = std.Io.net.IpAddress.parse("127.0.0.1", 0) catch unreachable;
         const server = try addr.listen(std.testing.io, .{ .reuse_address = true });
         // `addr` had port 0 — read the OS-assigned port off the socket.

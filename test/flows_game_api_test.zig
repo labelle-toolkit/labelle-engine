@@ -33,6 +33,8 @@ const LoopbackHarness = struct {
     conn_fd: ?std.posix.fd_t = null,
 
     fn init() !LoopbackHarness {
+        // POSIX getsockname below fails on Windows (as in the preview_* tests).
+        if (@import("builtin").target.os.tag == .windows) return error.SkipZigTest;
         const addr = std.Io.net.IpAddress.parse("127.0.0.1", 0) catch unreachable;
         const server = try addr.listen(std.testing.io, .{ .reuse_address = true });
         var sa: std.posix.sockaddr.in = undefined;

@@ -585,6 +585,9 @@ pub fn build(b: *std.Build) void {
     });
     for (test_files) |test_file| {
         const t = b.addTest(.{
+            // Named after its file (not "test"), so a failing or hung run
+            // names the test file in the build summary and process list.
+            .name = std.fs.path.stem(test_file),
             .root_module = b.createModule(.{
                 .root_source_file = b.path(test_file),
                 .target = target,

@@ -82,8 +82,16 @@ jobs:
       # are POSIX-only; they now use test/support/test_os.zig.
       - name: Run tests
         shell: bash
+        timeout-minutes: 15
         run: |
           set +e
+          # Hang finder: test binaries are named after their file, so a run
+          # still going after 8 minutes is listed by name before the timeout.
+          if [ "$RUNNER_OS" = "Windows" ]; then
+            ( sleep 480; echo "::warning::tests still running after 8 min:"; tasklist //FO CSV | grep -i '_test' ) &
+          else
+            ( sleep 480; echo "::warning::tests still running after 8 min:"; ps -eo etime,args | grep -E '/[a-z_]+_test( |$)' | grep -v grep ) &
+          fi
           zig build test --summary all 2>&1 | tee test_output.txt
           TEST_EXIT_CODE=${PIPESTATUS[0]}
           set -e
