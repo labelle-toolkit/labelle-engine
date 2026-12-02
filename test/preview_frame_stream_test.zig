@@ -14,142 +14,15 @@ const engine = @import("engine");
 const preview = engine.preview_mode_mod;
 const shm = engine.preview_mode_mod.preview_shm;
 
-// POSIX-only harness — Windows port (#551) skips every test in this
-// file via `skipIfWindows()`. Same shim shape as
-// preview_handshake_test / preview_mode_test.
-const is_windows = @import("builtin").target.os.tag == .windows;
-
-fn skipIfWindows() !void {
-    if (is_windows) return error.SkipZigTest;
-}
-
-const Timespec = extern struct { sec: isize, nsec: isize };
-
-const posix_externs = if (!is_windows) struct {
-    pub extern "c" fn close(fd: std.posix.fd_t) c_int;
-    pub extern "c" fn write(fd: std.posix.fd_t, buf: [*]const u8, len: usize) isize;
-    pub extern "c" fn read(fd: std.posix.fd_t, buf: [*]u8, len: usize) isize;
-    pub extern "c" fn nanosleep(req: *const Timespec, rem: ?*Timespec) c_int;
-    pub extern "c" fn clock_gettime(clk: c_int, tp: *Timespec) c_int;
-} else struct {
-    pub fn close(fd: std.posix.fd_t) c_int {
-        _ = fd;
-        return 0;
-    }
-    pub fn write(fd: std.posix.fd_t, buf: [*]const u8, len: usize) isize {
-        _ = fd;
-        _ = buf;
-        _ = len;
-        return 0;
-    }
-    pub fn read(fd: std.posix.fd_t, buf: [*]u8, len: usize) isize {
-        _ = fd;
-        _ = buf;
-        _ = len;
-        return 0;
-    }
-    pub fn nanosleep(req: *const Timespec, rem: ?*Timespec) c_int {
-        _ = req;
-        _ = rem;
-        return 0;
-    }
-    pub fn clock_gettime(clk: c_int, tp: *Timespec) c_int {
-        _ = clk;
-        tp.* = .{ .sec = 0, .nsec = 0 };
-        return 0;
-    }
-};
-const close = posix_externs.close;
-const write = posix_externs.write;
-const read = posix_externs.read;
-const nanosleep = posix_externs.nanosleep;
-const clock_gettime = posix_externs.clock_gettime;
-
-fn nowMs() i64 {
-    const CLOCK_MONOTONIC: c_int = if (@import("builtin").target.os.tag.isDarwin()) 6 else 1;
-    var ts: Timespec = undefined;
-    _ = clock_gettime(CLOCK_MONOTONIC, &ts);
-    return @as(i64, ts.sec) * 1000 + @divTrunc(@as(i64, ts.nsec), 1_000_000);
-}
-
-fn sleepMs(ms: u64) void {
-    const ts: Timespec = .{
-        .sec = @intCast(ms / 1000),
-        .nsec = @intCast((ms % 1000) * 1_000_000),
-    };
-    _ = nanosleep(&ts, null);
-}
-
-// ── Loopback harness (same shape as preview_handshake_test) ────────
-
-const LoopbackHarness = struct {
-    server: std.Io.net.Server,
-    port: u16,
-    conn_fd: ?std.posix.fd_t = null,
-    read_buf: [4096]u8 = undefined,
-    read_len: usize = 0,
-
-    fn init() !LoopbackHarness {
-        // The harness reads its port with POSIX getsockname, which fails on
-        // Windows: skip there even when a test forgot skipIfWindows().
-        try skipIfWindows();
-        const addr = std.Io.net.IpAddress.parse("127.0.0.1", 0) catch unreachable;
-        const server = try addr.listen(std.testing.io, .{ .reuse_address = true });
-        var sa: std.posix.sockaddr.in = undefined;
-        var sa_len: std.posix.socklen_t = @sizeOf(@TypeOf(sa));
-        if (std.posix.system.getsockname(server.socket.handle, @ptrCast(&sa), &sa_len) != 0) {
-            return error.GetSockNameFailed;
-        }
-        return .{ .server = server, .port = std.mem.bigToNative(u16, sa.port) };
-    }
-
-    fn deinit(self: *LoopbackHarness) void {
-        if (self.conn_fd) |fd| _ = close(fd);
-        self.server.deinit(std.testing.io);
-    }
-
-    fn hostPort(self: *LoopbackHarness, buf: []u8) ![]const u8 {
-        return std.mem.print(buf, "127.0.0.1:{d}", .{self.port});
-    }
-
-    fn accept(self: *LoopbackHarness) !void {
-        const stream = try self.server.accept(std.testing.io);
-        self.conn_fd = stream.socket.handle;
-    }
-
-    fn readLine(self: *LoopbackHarness, out: []u8) ![]const u8 {
-        while (true) {
-            if (std.mem.indexOfScalar(u8, self.read_buf[0..self.read_len], '\n')) |nl| {
-                if (nl > out.len) return error.LineTooLong;
-                @memcpy(out[0..nl], self.read_buf[0..nl]);
-                const remaining = self.read_len - (nl + 1);
-                std.mem.copyForwards(u8, self.read_buf[0..remaining], self.read_buf[nl + 1 .. self.read_len]);
-                self.read_len = remaining;
-                return out[0..nl];
-            }
-            if (self.read_len == self.read_buf.len) return error.LineTooLong;
-            const fd = self.conn_fd orelse return error.NotConnected;
-            const n = read(fd, self.read_buf[self.read_len..].ptr, self.read_buf.len - self.read_len);
-            if (n <= 0) return error.UnexpectedEof;
-            self.read_len += @intCast(n);
-        }
-    }
-
-    fn sendLine(self: *LoopbackHarness, body: []const u8) !void {
-        const fd = self.conn_fd orelse return error.NotConnected;
-        var off: usize = 0;
-        while (off < body.len) {
-            const n = write(fd, body.ptr + off, body.len - off);
-            if (n <= 0) return error.WriteFailed;
-            off += @intCast(n);
-        }
-    }
-};
+const LoopbackHarness = @import("support/preview_loopback.zig");
+const nowMs = LoopbackHarness.monotonicMs;
+const sleepMs = LoopbackHarness.sleepMs;
 
 fn connectPair(h: *LoopbackHarness) !preview.Preview {
     var hp_buf: [64]u8 = undefined;
     const host_port = try h.hostPort(&hp_buf);
-    const p = try preview.Preview.connect(std.testing.io, std.testing.allocator, host_port);
+    var p = try preview.Preview.connect(std.testing.io, std.testing.allocator, host_port);
+    errdefer p.deinit();
     try h.accept();
     return p;
 }
@@ -239,7 +112,7 @@ test "publishFrame writes pixels into the SHM ring; consumer reads them back" {
     defer consumer.deinit();
 
     // Editor ACKs the offer; engine state flips to .accepted.
-    try h.sendLine("{\"kind\":\"frame_accept\"}\n");
+    try h.send("{\"kind\":\"frame_accept\"}\n");
     try waitUntil(&p, isAccepted, 1000);
 
     // Synthesize a frame whose first 4 bytes are 0xDE 0xAD 0xBE 0xEF
@@ -307,7 +180,7 @@ test "beginFrameStream resets frame_state even when re-offer is in progress" {
     try p.beginFrameStream(8, 8);
     var drop: [512]u8 = undefined;
     _ = try h.readLine(&drop);
-    try h.sendLine("{\"kind\":\"frame_accept\"}\n");
+    try h.send("{\"kind\":\"frame_accept\"}\n");
     try waitUntil(&p, isAccepted, 1000);
     try std.testing.expect(p.isFrameAccepted());
 
@@ -331,7 +204,7 @@ test "publishFrame returns InvalidFrameSize when buffer size mismatches dims" {
     try p.beginFrameStream(8, 8);
     var drop_buf: [512]u8 = undefined;
     _ = try h.readLine(&drop_buf);
-    try h.sendLine("{\"kind\":\"frame_accept\"}\n");
+    try h.send("{\"kind\":\"frame_accept\"}\n");
     try waitUntil(&p, isAccepted, 1000);
 
     // Negotiated dims are 8×8×4 = 256 bytes — pass 100 to provoke
@@ -355,7 +228,7 @@ test "publishFrame increments frame_idx monotonically across multiple publishes"
     var consumer = try shm.Consumer.init(offer.shm_name);
     defer consumer.deinit();
 
-    try h.sendLine("{\"kind\":\"frame_accept\"}\n");
+    try h.send("{\"kind\":\"frame_accept\"}\n");
     try waitUntil(&p, isAccepted, 1000);
 
     var pixels: [4 * 4 * 4]u8 = undefined;
@@ -382,7 +255,7 @@ test "beginFrameStream after frame_resize re-offers at new dims, old ring is tor
     try std.testing.expectEqual(@as(u32, 16), first_offer.width);
 
     // Editor requests a resize.
-    try h.sendLine("{\"kind\":\"frame_resize\",\"width\":32,\"height\":24}\n");
+    try h.send("{\"kind\":\"frame_resize\",\"width\":32,\"height\":24}\n");
     try waitUntil(&p, struct {
         fn pred(pv: *preview.Preview) bool { return pv.pending_resize != null; }
     }.pred, 1000);

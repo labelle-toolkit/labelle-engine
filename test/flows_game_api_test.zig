@@ -24,40 +24,7 @@ const engine = @import("engine");
 const Game = engine.Game;
 const Preview = engine.preview_mode_mod.Preview;
 
-// Loopback harness — minimal echo of what `preview_mode_test.zig`
-// uses, kept private here so this test file is self-contained.
-// 0.16: `std.net` → `std.Io.net`; needs `io: std.Io` threaded.
-const LoopbackHarness = struct {
-    server: std.Io.net.Server,
-    port: u16,
-    conn_fd: ?std.posix.fd_t = null,
-
-    fn init() !LoopbackHarness {
-        // POSIX getsockname below fails on Windows (as in the preview_* tests).
-        if (@import("builtin").target.os.tag == .windows) return error.SkipZigTest;
-        const addr = std.Io.net.IpAddress.parse("127.0.0.1", 0) catch unreachable;
-        const server = try addr.listen(std.testing.io, .{ .reuse_address = true });
-        var sa: std.posix.sockaddr.in = undefined;
-        var sa_len: std.posix.socklen_t = @sizeOf(@TypeOf(sa));
-        if (std.posix.system.getsockname(server.socket.handle, @ptrCast(&sa), &sa_len) != 0) return error.GetSockNameFailed;
-        const port = std.mem.bigToNative(u16, sa.port);
-        return .{ .server = server, .port = port };
-    }
-
-    fn deinit(self: *LoopbackHarness) void {
-        if (self.conn_fd) |fd| _ = std.posix.system.close(fd);
-        self.server.deinit(std.testing.io);
-    }
-
-    fn hostPort(self: *LoopbackHarness, buf: []u8) ![]const u8 {
-        return std.mem.print(buf, "127.0.0.1:{d}", .{self.port});
-    }
-
-    fn accept(self: *LoopbackHarness) !void {
-        const stream = try self.server.accept(std.testing.io);
-        self.conn_fd = stream.socket.handle;
-    }
-};
+const LoopbackHarness = @import("support/preview_loopback.zig");
 
 // ── getComponent ─────────────────────────────────────────────────
 

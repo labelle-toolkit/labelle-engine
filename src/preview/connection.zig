@@ -54,12 +54,7 @@ const input_queue_capacity = protocol.input_queue_capacity;
 ///   `watch_entity`/`unwatch_entity`). Sized for a handful of names;
 ///   grows on demand via `inbox_alloc`.
 pub const Preview = struct {
-    /// Raw socket fd. We bypass `std.Io.net.Stream`'s typed reader/
-    /// writer and go straight to POSIX `read` / `write` / `close` —
-    /// the only platform that needs the polling path uses POSIX
-    /// `fcntl` anyway (see `pollSubscription`), and bypassing the
-    /// `Io.Reader`/`Writer` interface saves us from threading
-    /// `io: std.Io` through every call site.
+    /// Native socket used for both frame I/O and nonblocking polling.
     fd: std.posix.fd_t,
     arena: std.heap.ArenaAllocator,
     last_heartbeat_ms: u64 = 0,
@@ -149,9 +144,8 @@ pub const Preview = struct {
             host_text;
         const port = std.fmt.parseInt(u16, port_text, 10) catch return error.InvalidPort;
         const addr = std.Io.net.IpAddress.parse(host_clean, port) catch return error.InvalidAddress;
-        const stream = addr.connect(io, .{ .mode = .stream }) catch return error.ConnectFailed;
         return .{
-            .fd = stream.socket.handle,
+            .fd = try socket.connect(io, addr),
             .arena = std.heap.ArenaAllocator.init(parent_alloc),
             .subs_arena = std.heap.ArenaAllocator.init(parent_alloc),
             .inbox_alloc = parent_alloc,
@@ -159,10 +153,9 @@ pub const Preview = struct {
     }
 
     pub fn deinit(self: *Preview) void {
-        // Closing the socket is idempotent — `sendBye` does NOT close
-        // so the caller can still observe write failures; we always
-        // close here.
-        socket.socketClose(self.fd);
+        // `sendBye` only writes the final frame. Deinit owns the socket
+        // and releases its Winsock reference on Windows.
+        socket.disconnect(self.fd);
         // Tear down the SHM ring if a stream was started; safe no-op
         // when never started.
         if (self.frame_producer) |*p| {
