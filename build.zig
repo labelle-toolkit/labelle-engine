@@ -1,6 +1,21 @@
 const std = @import("std");
 
 pub fn build(b: *std.Build) void {
+    const worker_check = b.step("snapshot-worker-check", "Compile snapshot executor for threaded and serial WASM");
+    inline for (.{ false, true }) |single| {
+        const wasm = b.resolveTargetQuery(.{ .cpu_arch = .wasm32, .os_tag = .emscripten, .cpu_features_add = std.Target.wasm.featureSet(&.{ .atomics, .bulk_memory }) });
+        const executor = b.createModule(.{ .root_source_file = b.path("src/snapshot_executor.zig"), .target = wasm, .optimize = .small, .single_threaded = single, .link_libc = true });
+        const object = b.addObject(.{ .name = if (single) "snapshot-worker-serial" else "snapshot-worker-threaded", .root_module = b.createModule(.{
+            .root_source_file = b.path("test/snapshot_executor_compile.zig"),
+            .target = wasm,
+            .optimize = .small,
+            .single_threaded = single,
+            .link_libc = true,
+            .imports = &.{.{ .name = "worker", .module = executor }},
+        }) });
+        worker_check.dependOn(&object.step);
+    }
+
     const target = b.standardTargetOptions(.{});
     const optimize = b.standardOptimizeOption(.{});
 
@@ -139,6 +154,7 @@ pub fn build(b: *std.Build) void {
     // Test files in test/ directory
     const test_files = [_][]const u8{
         "test/component_lifecycle_test.zig",
+        "test/position_revisions_test.zig",
         "test/root_test.zig",
         "test/shader_material_test.zig",
         // #881 — the comptime `.zon` entity writer must never silently
@@ -575,6 +591,7 @@ pub fn build(b: *std.Build) void {
             }),
         });
         const run = b.addRunArtifact(t);
+        if (std.mem.eql(u8, test_file, "test/position_revisions_test.zig")) b.step("test-position-revisions", "Test position revision lifecycle").dependOn(&run.step);
         test_step.dependOn(&run.step);
         if (std.mem.eql(u8, test_file, "test/component_lifecycle_test.zig")) b.step("test-component-lifecycle", "Test component writes and destruction callbacks").dependOn(&run.step);
         for ([_][]const u8{ "test/component_lifecycle_test.zig", "test/script_contract_test.zig", "test/scene_teardown_test.zig", "test/scene_lifecycle_events_test.zig", "test/hook_delivery_contract_test.zig", "test/typed_hook_context_test.zig", "test/payload_lifetime_test.zig" }) |related| {
