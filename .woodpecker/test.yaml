@@ -1,0 +1,29 @@
+# Linux build and tests on the i9 Woodpecker agent (20 cores, warm Zig cache
+# on /persistent-cache). Same checks as the ubuntu-latest job in
+# .github/workflows/ci.yml; Windows stays on GitHub Actions for now.
+when:
+  - event: [pull_request, manual]
+  - event: push
+    branch: main
+
+labels:
+  host: i9
+
+workspace:
+  base: /woodpecker
+  path: src/labelle-engine
+
+steps:
+  - name: test
+    # Debian + Zig 0.17.1 at /usr/local/bin/zig, git and python3. Built on the
+    # i9 daemon by flying-platform-labelle's tools/ci/build-local-builders.sh.
+    image: fp-wasm-builder:5.0.0-1
+    pull: false
+    backend_options:
+      docker:
+        user: 0:0
+    environment:
+      LANG: C.UTF-8
+      LC_ALL: C.UTF-8
+    commands:
+      - bash tools/ci/woodpecker-test.sh
