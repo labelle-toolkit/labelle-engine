@@ -27,6 +27,7 @@
 //! genuine regression can reach that branch.
 
 const std = @import("std");
+const test_os = @import("test_os");
 const testing = std.testing;
 
 pub const Outcome = union(enum) {
@@ -70,26 +71,16 @@ pub fn callWithDeadline(
         std.process.abort();
     };
 
-    // Zig 0.16 has neither `std.Thread.sleep` nor `std.time.Timer`, so the
-    // deadline is counted in libc `nanosleep` steps — the same primitive
-    // every other timing-sensitive test in this repo falls back to.
+    // No `std.Thread.sleep` or `std.time.Timer` since Zig 0.16, so the
+    // deadline is counted in `test_os.sleepNs` steps (nanosleep, or Win32
+    // Sleep on Windows, where a 1 ms step can take longer: more lenient).
     const step_ns: u64 = 1 * std.time.ns_per_ms;
     var waited_ns: u64 = 0;
     while (waited_ns < deadline_ns) : (waited_ns += step_ns) {
         if (runner.done.load(.acquire)) break;
-        var req: std.c.timespec = .{
-            .sec = @intCast(step_ns / std.time.ns_per_s),
-            .nsec = @intCast(step_ns % std.time.ns_per_s),
-        };
-        var rem: std.c.timespec = undefined;
-        // Retry the REMAINDER on EINTR. Counting a signal-interrupted sleep
-        // as a full `step_ns` would let repeated interruptions burn the
-        // deadline while barely any wall-clock time had passed — aborting a
-        // loader that was never actually wedged. A test whose whole job is to
-        // fail deterministically must not itself be flaky under signals.
-        while (std.c.nanosleep(&req, &rem) == -1 and std.posix.errno(@as(c_int, -1)) == .INTR) {
-            req = rem;
-        }
+        // Retries the remainder on EINTR (test_os.sleepNs): an interrupted
+        // sleep must not count as a full step against the deadline.
+        test_os.sleepNs(step_ns);
     }
 
     if (!runner.done.load(.acquire)) {

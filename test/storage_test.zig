@@ -286,9 +286,6 @@ test "reads refuse a symlinked key; regular keys still read" {
     // Symlink creation may be unprivileged-forbidden (Windows); skip then.
     tmp.dir.symLink(io, "../outside.txt", "saves/linked.json", .{}) catch return error.SkipZigTest;
     try std.testing.expectError(error.AccessDenied, finish(files.store(), .{ .read = .{ .name = "linked.json", .max_bytes = 16 } }));
-    // A directory under a valid key is refused too, not read.
-    try tmp.dir.createDirPath(io, "saves/dir.json");
-    try std.testing.expectError(error.AccessDenied, finish(files.store(), .{ .read = .{ .name = "dir.json", .max_bytes = 16 } }));
     // Neither the link nor the directory is listed.
     const list = try finish(files.store(), .list);
     defer list.deinit(a);
@@ -495,30 +492,37 @@ const Watchdog = struct {
     fn run() void {
         var waited: usize = 0;
         while (!done.load(.acquire)) : (waited += 1) {
-            if (waited >= 100) @panic("storage read of a FIFO key blocked (watchdog timeout)");
+            if (waited >= 100) @panic("storage read of a non-regular key blocked (watchdog timeout)");
             std.testing.io.sleep(.fromMilliseconds(50), .awake) catch {};
         }
     }
 };
 
-test "reads refuse a FIFO key without blocking" {
-    if (@import("builtin").target.os.tag == .windows) return error.SkipZigTest;
+test "reads refuse non-regular keys without blocking" {
+    const has_fifo = @import("builtin").os.tag != .windows;
     const io = std.testing.io;
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
     var buffer: [4096]u8 = undefined;
     const length = try tmp.dir.realPath(io, &buffer);
-    const fifo_path = try a.printSentinel("{s}/pipe.json", .{buffer[0..length]}, 0);
-    defer a.free(fifo_path);
-    try makeFifo(fifo_path);
+    try tmp.dir.createDir(io, "dir.json", .default_dir);
+    // Windows named pipes have their own namespace outside the saves directory.
+    if (has_fifo) {
+        const fifo_path = try a.printSentinel("{s}/pipe.json", .{buffer[0..length]}, 0);
+        defer a.free(fifo_path);
+        try makeFifo(fifo_path);
+    }
 
     var files = try s.Files.init(io, buffer[0..length]);
     Watchdog.done.store(false, .release);
     const watchdog = try std.Thread.spawn(.{}, Watchdog.run, .{});
     defer watchdog.join();
     defer Watchdog.done.store(true, .release);
-    try std.testing.expectError(error.AccessDenied, finish(files.store(), .{ .read = .{ .name = "pipe.json", .max_bytes = 16 } }));
-    // A FIFO is never listed as a blob.
+    try std.testing.expectError(error.AccessDenied, finish(files.store(), .{ .read = .{ .name = "dir.json", .max_bytes = 16 } }));
+    if (has_fifo) {
+        try std.testing.expectError(error.AccessDenied, finish(files.store(), .{ .read = .{ .name = "pipe.json", .max_bytes = 16 } }));
+    }
+    // Non-regular entries are never listed as blobs.
     const list = try finish(files.store(), .list);
     defer list.deinit(a);
     try std.testing.expectEqual(@as(usize, 0), list.list.len);

@@ -576,8 +576,18 @@ pub fn build(b: *std.Build) void {
     save_regressions.dependOn(&storage_run.step);
     const shader_regressions = b.step("test-shader-regressions", "Execute shader, scene, prefab, and material regressions");
     const component_regressions = b.step("test-component-regressions", "Test component callbacks, event delivery, scripts and scene teardown");
+    // Portable sleep/pid for the tests (they run on Windows too).
+    const test_os_module = b.createModule(.{
+        .root_source_file = b.path("test/support/test_os.zig"),
+        .target = target,
+        .optimize = optimize,
+        .link_libc = true,
+    });
     for (test_files) |test_file| {
         const t = b.addTest(.{
+            // Named after its file (not "test"), so a failing or hung run
+            // names the test file in the build summary and process list.
+            .name = std.fs.path.stem(test_file),
             .root_module = b.createModule(.{
                 .root_source_file = b.path(test_file),
                 .target = target,
@@ -587,6 +597,7 @@ pub fn build(b: *std.Build) void {
                     .{ .name = "engine", .module = engine_module },
                     .{ .name = "scene", .module = scene_module },
                     .{ .name = "animation", .module = animation_module },
+                    .{ .name = "test_os", .module = test_os_module },
                 },
             }),
         });

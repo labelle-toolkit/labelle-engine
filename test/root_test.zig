@@ -1,4 +1,5 @@
 const std = @import("std");
+const test_os = @import("test_os");
 const testing = std.testing;
 
 const engine = @import("engine");
@@ -586,7 +587,7 @@ test "Game: assets.register + acquire + pump round-trips to .ready via mock imag
             total += ring.head.load(.acquire) -% ring.tail.load(.acquire);
         }
         if (total >= 1) break;
-        { var _req: std.c.timespec = .{ .sec = (step_ns / std.time.ns_per_s), .nsec = (step_ns % std.time.ns_per_s) }; var _rem: std.c.timespec = undefined; _ = std.c.nanosleep(&_req, &_rem); }
+        test_os.sleepNs(step_ns);
     } else {
         return error.WorkerDidNotRespond;
     }

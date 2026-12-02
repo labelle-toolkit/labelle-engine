@@ -44,206 +44,10 @@ test "Preview: connect rejects malformed host:port" {
 
 // ── Loopback round-trip ─────────────────────────────────────────────
 
-// Raw libc bindings — the harness mirrors `src/preview_mode.zig`'s
-// approach: thread `io` only where `std.Io.net.Server` needs it
-// (listen, accept, deinit, stream.close), do bulk read/write via
-// libc on the socket fd. POSIX-only — on Windows the file descriptor
-// type is `*anyopaque` (HANDLE) so the `c_int` extern signature
-// doesn't match and the corresponding socket calls would need ws2_32
-// recv/send instead. Every test that uses the harness early-returns
-// with `error.SkipZigTest` on Windows (see `skipIfWindows` below);
-// the harness itself is wrapped in a `comptime` switch so the
-// POSIX-only externs don't get instantiated for the Windows build.
-const is_windows = @import("builtin").target.os.tag == .windows;
+const LoopbackHarness = @import("support/preview_loopback.zig");
+const monotonicMs = LoopbackHarness.monotonicMs;
+const sleepMs = LoopbackHarness.sleepMs;
 
-fn skipIfWindows() !void {
-    if (is_windows) return error.SkipZigTest;
-}
-
-const Timespec = extern struct {
-    sec: isize,
-    nsec: isize,
-};
-
-const posix_externs = if (!is_windows) struct {
-    pub extern "c" fn read(fd: std.posix.fd_t, buf: [*]u8, len: usize) isize;
-    pub extern "c" fn write(fd: std.posix.fd_t, buf: [*]const u8, len: usize) isize;
-    pub extern "c" fn clock_gettime(clk_id: c_int, tp: *Timespec) c_int;
-    pub extern "c" fn nanosleep(req: *const Timespec, rem: ?*Timespec) c_int;
-} else struct {
-    // Stub bodies for the Windows compile path. These are never
-    // reached at runtime: every test that uses them gates on
-    // `skipIfWindows()` before constructing the harness. We provide
-    // bodies (not `extern`s) so cross-compile linkage doesn't try to
-    // resolve POSIX symbols against the Windows libc.
-    pub fn read(fd: std.posix.fd_t, buf: [*]u8, len: usize) isize {
-        _ = fd;
-        _ = buf;
-        _ = len;
-        return 0;
-    }
-    pub fn write(fd: std.posix.fd_t, buf: [*]const u8, len: usize) isize {
-        _ = fd;
-        _ = buf;
-        _ = len;
-        return 0;
-    }
-    pub fn clock_gettime(clk_id: c_int, tp: *Timespec) c_int {
-        _ = clk_id;
-        tp.* = .{ .sec = 0, .nsec = 0 };
-        return 0;
-    }
-    pub fn nanosleep(req: *const Timespec, rem: ?*Timespec) c_int {
-        _ = req;
-        _ = rem;
-        return 0;
-    }
-};
-const read = posix_externs.read;
-const write = posix_externs.write;
-const clock_gettime = posix_externs.clock_gettime;
-const nanosleep = posix_externs.nanosleep;
-
-/// Monotonic millisecond clock — replaces 0.15's `std.time.milliTimestamp`,
-/// which was removed in 0.16. Uses `CLOCK_MONOTONIC` directly via libc
-/// (POSIX-only, same constraint as everything else in this test).
-fn monotonicMs() i64 {
-    const CLOCK_MONOTONIC: c_int = if (@import("builtin").target.os.tag.isDarwin()) 6 else 1;
-    var ts: Timespec = undefined;
-    _ = clock_gettime(CLOCK_MONOTONIC, &ts);
-    return @as(i64, ts.sec) * 1000 + @divTrunc(@as(i64, ts.nsec), 1_000_000);
-}
-
-/// Sleep for `ms` milliseconds. Replaces 0.15's `std.Thread.sleep`,
-/// which was removed in 0.16 (lib now demands an `Io` parameter for
-/// cooperative cancellation we don't need in a tight test loop).
-fn sleepMs(ms: u64) void {
-    const ts: Timespec = .{
-        .sec = @intCast(ms / 1000),
-        .nsec = @intCast((ms % 1000) * 1_000_000),
-    };
-    _ = nanosleep(&ts, null);
-}
-
-const LoopbackHarness = struct {
-    server: std.Io.net.Server,
-    port: u16,
-    /// Pre-0.16 stored a `std.net.Server.Connection`; in 0.16,
-    /// `Server.accept` returns a bare `Stream`. The stream owns the
-    /// accepted-socket fd we read/write through.
-    conn_fd: ?std.posix.fd_t = null,
-    /// Newline-framing buffer.
-    read_buf: [4096]u8 = undefined,
-    read_len: usize = 0,
-
-    fn init() !LoopbackHarness {
-        const addr = std.Io.net.IpAddress.parse("127.0.0.1", 0) catch unreachable;
-        const server = try addr.listen(std.testing.io, .{ .reuse_address = true });
-        // `addr` had port 0 — read the OS-assigned port off the socket.
-        var sa: std.posix.sockaddr.in = undefined;
-        var sa_len: std.posix.socklen_t = @sizeOf(@TypeOf(sa));
-        if (std.posix.system.getsockname(server.socket.handle, @ptrCast(&sa), &sa_len) != 0) return error.GetSockNameFailed;
-        const port = std.mem.bigToNative(u16, sa.port);
-        return .{ .server = server, .port = port };
-    }
-
-    fn deinit(self: *LoopbackHarness) void {
-        if (self.conn_fd) |fd| {
-            _ = std.posix.system.close(fd);
-        }
-        self.server.deinit(std.testing.io);
-    }
-
-    fn hostPort(self: *LoopbackHarness, buf: []u8) ![]const u8 {
-        return std.mem.print(buf, "127.0.0.1:{d}", .{self.port});
-    }
-
-    fn accept(self: *LoopbackHarness) !void {
-        const stream = try self.server.accept(std.testing.io);
-        self.conn_fd = stream.socket.handle;
-    }
-
-    /// Read one `\n`-terminated frame into `out`. Blocks until a
-    /// newline arrives. Returns the JSON body without the trailing
-    /// `\n`.
-    fn readFrame(self: *LoopbackHarness, out: []u8) ![]const u8 {
-        const fd = self.conn_fd.?;
-        while (true) {
-            if (std.mem.indexOfScalar(u8, self.read_buf[0..self.read_len], '\n')) |nl| {
-                if (nl > out.len) return error.FrameTooLarge;
-                @memcpy(out[0..nl], self.read_buf[0..nl]);
-                const remaining = self.read_len - nl - 1;
-                std.mem.copyForwards(u8, self.read_buf[0..remaining], self.read_buf[nl + 1 .. self.read_len]);
-                self.read_len = remaining;
-                return out[0..nl];
-            }
-            const n = read(fd, self.read_buf[self.read_len..].ptr, self.read_buf.len - self.read_len);
-            if (n < 0) return error.ReadFailed;
-            if (n == 0) return error.EndOfStream;
-            self.read_len += @intCast(n);
-        }
-    }
-
-    /// Read exactly `n` bytes from the inbound buffer, blocking on
-    /// the socket if more is needed. Used by binary-frame readers.
-    fn readExact(self: *LoopbackHarness, out: []u8) !void {
-        const fd = self.conn_fd.?;
-        while (self.read_len < out.len) {
-            const n = read(fd, self.read_buf[self.read_len..].ptr, self.read_buf.len - self.read_len);
-            if (n < 0) return error.ReadFailed;
-            if (n == 0) return error.EndOfStream;
-            self.read_len += @intCast(n);
-        }
-        @memcpy(out, self.read_buf[0..out.len]);
-        const remaining = self.read_len - out.len;
-        std.mem.copyForwards(u8, self.read_buf[0..remaining], self.read_buf[out.len..self.read_len]);
-        self.read_len = remaining;
-    }
-
-    /// Read one binary frame: `[magic][kind][u32 len][payload]`.
-    /// Asserts the magic byte. Returns `kind` + a copy of the payload
-    /// in `out` (truncated to `out.len`).
-    fn readBinaryFrame(self: *LoopbackHarness, out: []u8) !struct { kind: u8, payload: []u8 } {
-        var header: [6]u8 = undefined;
-        try self.readExact(&header);
-        if (header[0] != binary_magic) return error.NotBinaryFrame;
-        const kind = header[1];
-        const len = std.mem.readInt(u32, header[2..6], .little);
-        if (len > out.len) return error.PayloadBufferTooSmall;
-        try self.readExact(out[0..len]);
-        return .{ .kind = kind, .payload = out[0..len] };
-    }
-
-    /// Peek the next byte without consuming. Blocks until at least
-    /// one byte is available.
-    fn peekByte(self: *LoopbackHarness) !u8 {
-        const fd = self.conn_fd.?;
-        while (self.read_len == 0) {
-            const n = read(fd, self.read_buf[self.read_len..].ptr, self.read_buf.len - self.read_len);
-            if (n < 0) return error.ReadFailed;
-            if (n == 0) return error.EndOfStream;
-            self.read_len += @intCast(n);
-        }
-        return self.read_buf[0];
-    }
-
-    /// Editor → engine direction: write a newline-terminated JSON
-    /// frame to the accepted connection.
-    fn writeJsonLine(self: *LoopbackHarness, line: []const u8) !void {
-        const fd = self.conn_fd.?;
-        var off: usize = 0;
-        while (off < line.len) {
-            const n = write(fd, line.ptr + off, line.len - off);
-            if (n <= 0) return error.WriteFailed;
-            off += @intCast(n);
-        }
-        const nl: [1]u8 = .{'\n'};
-        if (write(fd, &nl, 1) != 1) return error.WriteFailed;
-    }
-};
-
-/// Spin until `preview.pollSubscription` reports a non-empty filter
-/// set. Bounded so a broken implementation can't hang the test runner.
 fn waitForSubscription(preview: *Preview, comp_name: []const u8, deadline_ms: u64) !void {
     const start = monotonicMs();
     while (true) {
@@ -271,7 +75,7 @@ test "Preview: hello round-trip over loopback TCP" {
     try preview.sendHello("1.34.0-spike", 12345);
 
     var frame_buf: [512]u8 = undefined;
-    const frame = try harness.readFrame(&frame_buf);
+    const frame = try harness.readLine(&frame_buf);
 
     const Parsed = struct {
         kind: []const u8,
@@ -307,14 +111,14 @@ test "Preview: heartbeats arrive at the listener in order" {
 
     var frame_buf: [256]u8 = undefined;
     {
-        const frame = try harness.readFrame(&frame_buf);
+        const frame = try harness.readLine(&frame_buf);
         const parsed = try std.json.parseFromSlice(Parsed, allocator, frame, .{});
         defer parsed.deinit();
         try std.testing.expectEqualStrings("heartbeat", parsed.value.kind);
         try std.testing.expectEqual(@as(u64, 1000), parsed.value.t);
     }
     {
-        const frame = try harness.readFrame(&frame_buf);
+        const frame = try harness.readLine(&frame_buf);
         const parsed = try std.json.parseFromSlice(Parsed, allocator, frame, .{});
         defer parsed.deinit();
         try std.testing.expectEqualStrings("heartbeat", parsed.value.kind);
@@ -346,12 +150,12 @@ test "Preview: tickHeartbeat respects the rate limit" {
     const Parsed = struct { kind: []const u8, t: u64 };
 
     var frame_buf: [256]u8 = undefined;
-    const first = try harness.readFrame(&frame_buf);
+    const first = try harness.readLine(&frame_buf);
     const first_parsed = try std.json.parseFromSlice(Parsed, allocator, first, .{});
     defer first_parsed.deinit();
     try std.testing.expectEqual(@as(u64, 1000), first_parsed.value.t);
 
-    const second = try harness.readFrame(&frame_buf);
+    const second = try harness.readLine(&frame_buf);
     const second_parsed = try std.json.parseFromSlice(Parsed, allocator, second, .{});
     defer second_parsed.deinit();
     try std.testing.expectEqual(@as(u64, 1250), second_parsed.value.t);
@@ -378,32 +182,28 @@ test "Preview: full lifecycle — hello, heartbeats, bye, EOF" {
     var frame_buf: [512]u8 = undefined;
     // hello
     {
-        const f = try harness.readFrame(&frame_buf);
+        const f = try harness.readLine(&frame_buf);
         try std.testing.expect(std.mem.indexOf(u8, f, "\"kind\":\"hello\"") != null);
     }
     // heartbeat 1
     {
-        const f = try harness.readFrame(&frame_buf);
+        const f = try harness.readLine(&frame_buf);
         try std.testing.expect(std.mem.indexOf(u8, f, "\"kind\":\"heartbeat\"") != null);
         try std.testing.expect(std.mem.indexOf(u8, f, "\"t\":100") != null);
     }
     // heartbeat 2
     {
-        const f = try harness.readFrame(&frame_buf);
+        const f = try harness.readLine(&frame_buf);
         try std.testing.expect(std.mem.indexOf(u8, f, "\"t\":350") != null);
     }
     // bye
     {
-        const f = try harness.readFrame(&frame_buf);
+        const f = try harness.readLine(&frame_buf);
         try std.testing.expect(std.mem.indexOf(u8, f, "\"kind\":\"bye\"") != null);
         try std.testing.expect(std.mem.indexOf(u8, f, "\"reason\":\"normal\"") != null);
     }
     // After bye + deinit, the server side must observe a clean EOF.
-    harness.read_len = 0;
-    var eof_buf: [16]u8 = undefined;
-    const n = read(harness.conn_fd.?, &eof_buf, eof_buf.len);
-    try std.testing.expect(n >= 0);
-    try std.testing.expectEqual(@as(isize, 0), n);
+    try std.testing.expectError(error.EndOfStream, harness.peekByte());
 }
 
 // ── Phase 2 / #518 — binary state telemetry ─────────────────────────
@@ -557,7 +357,7 @@ test "Preview: JSON heartbeats and binary frames multiplex on one socket" {
     {
         try std.testing.expect((try harness.peekByte()) != binary_magic);
         var buf: [256]u8 = undefined;
-        const f = try harness.readFrame(&buf);
+        const f = try harness.readLine(&buf);
         try std.testing.expect(std.mem.indexOf(u8, f, "\"kind\":\"hello\"") != null);
     }
     // 2. entity_created (binary)
@@ -571,7 +371,7 @@ test "Preview: JSON heartbeats and binary frames multiplex on one socket" {
     {
         try std.testing.expect((try harness.peekByte()) != binary_magic);
         var buf: [256]u8 = undefined;
-        const f = try harness.readFrame(&buf);
+        const f = try harness.readLine(&buf);
         try std.testing.expect(std.mem.indexOf(u8, f, "\"kind\":\"heartbeat\"") != null);
     }
     // 4. component_changed (binary)
@@ -592,7 +392,7 @@ test "Preview: JSON heartbeats and binary frames multiplex on one socket" {
     {
         try std.testing.expect((try harness.peekByte()) != binary_magic);
         var buf: [256]u8 = undefined;
-        const f = try harness.readFrame(&buf);
+        const f = try harness.readLine(&buf);
         try std.testing.expect(std.mem.indexOf(u8, f, "\"kind\":\"bye\"") != null);
     }
 }
@@ -676,7 +476,7 @@ fn nextBinaryFrame(
             const f = try harness.readBinaryFrame(out);
             return .{ .kind = f.kind, .payload = f.payload };
         }
-        _ = try harness.readFrame(&scratch); // drop one JSON line
+        _ = try harness.readLine(&scratch); // drop one JSON line
     }
 }
 
@@ -702,12 +502,12 @@ test "Game lifecycle: createEntity + addComponent emit telemetry; destroy + filt
     try (game.preview.?).sendHeartbeat(0);
     {
         var buf: [512]u8 = undefined;
-        const f = try harness.readFrame(&buf);
+        const f = try harness.readLine(&buf);
         try std.testing.expect(std.mem.indexOf(u8, f, "\"kind\":\"hello\"") != null);
     }
     {
         var buf: [256]u8 = undefined;
-        const f = try harness.readFrame(&buf);
+        const f = try harness.readLine(&buf);
         try std.testing.expect(std.mem.indexOf(u8, f, "\"kind\":\"heartbeat\"") != null);
     }
 
@@ -883,7 +683,7 @@ test "emitNodeEntered: no-op when flow is not subscribed" {
     try preview.sendHeartbeat(500);
     var buf: [256]u8 = undefined;
     try std.testing.expect((try harness.peekByte()) != binary_magic);
-    const f = try harness.readFrame(&buf);
+    const f = try harness.readLine(&buf);
     try std.testing.expect(std.mem.indexOf(u8, f, "\"kind\":\"heartbeat\"") != null);
 }
 
@@ -916,7 +716,7 @@ test "emitNodeEntered: stops firing after unsubscribe_flow" {
     try preview.sendHeartbeat(999);
     try std.testing.expect((try harness.peekByte()) != binary_magic);
     var buf: [256]u8 = undefined;
-    const f = try harness.readFrame(&buf);
+    const f = try harness.readLine(&buf);
     try std.testing.expect(std.mem.indexOf(u8, f, "\"kind\":\"heartbeat\"") != null);
 }
 
@@ -1069,7 +869,7 @@ test "emitPinValue: no-op when flow is not pin-subscribed" {
     try preview.sendHeartbeat(500);
     var buf: [256]u8 = undefined;
     try std.testing.expect((try harness.peekByte()) != binary_magic);
-    const f = try harness.readFrame(&buf);
+    const f = try harness.readLine(&buf);
     try std.testing.expect(std.mem.indexOf(u8, f, "\"kind\":\"heartbeat\"") != null);
 }
 
@@ -1132,7 +932,7 @@ test "emitPinValue: unsubscribe_pin_values stops emission" {
     try preview.sendHeartbeat(999);
     try std.testing.expect((try harness.peekByte()) != binary_magic);
     var buf: [256]u8 = undefined;
-    const f = try harness.readFrame(&buf);
+    const f = try harness.readLine(&buf);
     try std.testing.expect(std.mem.indexOf(u8, f, "\"kind\":\"heartbeat\"") != null);
 }
 
@@ -1168,7 +968,7 @@ test "emitPinValue: subscribing to flow A doesn't enable emission for flow B" {
     try std.testing.expectEqual(@as(f64, 1.5), decoded.value);
 
     var buf: [256]u8 = undefined;
-    const f = try harness.readFrame(&buf);
+    const f = try harness.readLine(&buf);
     try std.testing.expect(std.mem.indexOf(u8, f, "\"kind\":\"heartbeat\"") != null);
 }
 
@@ -1609,15 +1409,31 @@ test "Game without preview attached: ECS lifecycle is a no-op for telemetry (#52
     try std.testing.expectEqual(@as(usize, 0), game.entityCount());
 }
 
-// ── #551: Windows port shape tests ─────────────────────────────────
-//
-// The full loopback harness is POSIX-only (raw libc read/write + the
-// engine's fcntl-based non-blocking path). On Windows we run a tiny
-// set of shape checks that exercise the cross-platform layer
-// without binding a real socket:
-//   - parseArgs is host-agnostic and must keep working everywhere.
-//   - protocol_version is a stable u32 constant; bumping it is a
-//     deliberate protocol break, so we pin it in CI.
+// ── Windows port checks ─────────────────────────────────────────────
+
+test "Windows preview connects to a bracketed IPv6 loopback address" {
+    if (@import("builtin").os.tag != .windows) return error.SkipZigTest;
+    const io = std.testing.io;
+    const address = std.Io.net.IpAddress{ .ip6 = .loopback(0) };
+    var server = address.listen(io, .{}) catch |err| switch (err) {
+        error.AddressFamilyUnsupported, error.AddressUnavailable => return error.SkipZigTest,
+        else => return err,
+    };
+    defer server.deinit(io);
+
+    var host_port_buffer: [64]u8 = undefined;
+    const host_port = try std.fmt.bufPrint(&host_port_buffer, "[::1]:{d}", .{server.socket.address.getPort()});
+    var preview = try Preview.connect(io, std.testing.allocator, host_port);
+    defer preview.deinit();
+    const connection = try server.accept(io);
+    defer connection.close(io);
+
+    try preview.sendHello("0.0.0", 1);
+    var buffer: [256]u8 = undefined;
+    var reader = connection.reader(io, &buffer);
+    const line = try reader.interface.takeDelimiterExclusive('\n');
+    try std.testing.expect(std.mem.indexOf(u8, line, "\"kind\":\"hello\"") != null);
+}
 //   - SHM-name allocator output is a Windows-safe namespace prefix
 //     once the shm side starts mapping `Local\…` (see preview_shm
 //     `mappingNameFromPosix` test). We can't reach the unexported

@@ -29,6 +29,7 @@
 //! recycled its backend id.
 
 const std = @import("std");
+const test_os = @import("test_os");
 const testing = std.testing;
 const core = @import("labelle-core");
 const engine = @import("engine");
@@ -235,11 +236,7 @@ const Adapter = struct {
     };
 };
 
-fn sleepNs(ns: u64) void {
-    var req: std.c.timespec = .{ .sec = @intCast(ns / std.time.ns_per_s), .nsec = @intCast(ns % std.time.ns_per_s) };
-    var rem: std.c.timespec = undefined;
-    while (std.c.nanosleep(&req, &rem) != 0) req = rem;
-}
+const sleepNs = test_os.sleepNs;
 
 // ── Fixture: atlases + scenes shaped like flying-platform's ──
 //

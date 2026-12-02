@@ -14,6 +14,7 @@
 //!    round-trip through the worker.
 
 const std = @import("std");
+const test_os = @import("test_os");
 const testing = std.testing;
 
 const engine = @import("engine");
@@ -140,7 +141,7 @@ fn spinForResults(catalog: *engine.AssetCatalog, at_least: u32) !void {
             total += head -% tail;
         }
         if (total >= at_least) return;
-        { var _req: std.c.timespec = .{ .sec = (step_ns / std.time.ns_per_s), .nsec = (step_ns % std.time.ns_per_s) }; var _rem: std.c.timespec = undefined; _ = std.c.nanosleep(&_req, &_rem); }
+        test_os.sleepNs(step_ns);
     }
     return error.WorkerDidNotRespond;
 }

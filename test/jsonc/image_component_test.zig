@@ -15,6 +15,7 @@
 //! `Tilemap` / `Camera` precedence contract in `component_apply.zig`).
 
 const std = @import("std");
+const test_os = @import("test_os");
 const testing = std.testing;
 const engine = @import("engine");
 const core = @import("labelle-core");
@@ -179,11 +180,7 @@ test "Image: parsed name resolves end-to-end through the AssetCatalog image load
         for (&game.assets.results) |*ring| {
             if (ring.tryDequeue()) |r| break :outer r;
         }
-        {
-            var req: std.c.timespec = .{ .sec = (step_ns / std.time.ns_per_s), .nsec = (step_ns % std.time.ns_per_s) };
-            var rem: std.c.timespec = undefined;
-            _ = std.c.nanosleep(&req, &rem);
-        }
+        test_os.sleepNs(step_ns);
         waited_ns += step_ns;
     } else {
         return error.WorkerDidNotRespond;

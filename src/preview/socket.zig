@@ -22,6 +22,37 @@ const builtin = @import("builtin");
 const socket_io = if (builtin.target.os.tag == .windows) struct {
     const win = std.os.windows;
     pub const SOCKET = win.HANDLE;
+    pub const sockaddr = win.ws2_32.sockaddr;
+    pub const WSADATA = if (@sizeOf(usize) == 8) extern struct {
+        version: u16,
+        high_version: u16,
+        max_sockets: u16,
+        max_datagram: u16,
+        vendor_info: ?[*]u8,
+        description: [257]u8,
+        system_status: [129]u8,
+    } else extern struct {
+        version: u16,
+        high_version: u16,
+        description: [257]u8,
+        system_status: [129]u8,
+        max_sockets: u16,
+        max_datagram: u16,
+        vendor_info: ?[*]u8,
+    };
+
+    pub extern "ws2_32" fn WSAStartup(version: u16, data: *WSADATA) callconv(.winapi) c_int;
+    pub extern "ws2_32" fn WSACleanup() callconv(.winapi) c_int;
+    pub extern "ws2_32" fn WSASocketW(
+        family: c_int,
+        kind: c_int,
+        protocol: c_int,
+        protocol_info: ?*const anyopaque,
+        group: u32,
+        flags: u32,
+    ) callconv(.winapi) SOCKET;
+    pub extern "ws2_32" fn connect(s: SOCKET, addr: *const sockaddr, len: c_int) callconv(.winapi) c_int;
+    pub const WSA_FLAG_NO_HANDLE_INHERIT: u32 = 0x80;
 
     pub extern "ws2_32" fn recv(
         s: SOCKET,
@@ -90,6 +121,56 @@ const socket_io = if (builtin.target.os.tag == .windows) struct {
         return read(fd, buf, len);
     }
 };
+
+/// The preview channel polls with the native nonblocking socket API. On
+/// Windows, std.Io opens AFD handles, which Winsock does not accept.
+pub fn connect(io: std.Io, addr: std.Io.net.IpAddress) error{ConnectFailed}!std.posix.fd_t {
+    if (builtin.target.os.tag != .windows) {
+        const stream = addr.connect(io, .{ .mode = .stream }) catch return error.ConnectFailed;
+        return stream.socket.handle;
+    }
+
+    const ws = std.os.windows.ws2_32;
+    var data: socket_io.WSADATA = undefined;
+    if (socket_io.WSAStartup(0x0202, &data) != 0) return error.ConnectFailed;
+    errdefer _ = socket_io.WSACleanup();
+    if (data.version != 0x0202) return error.ConnectFailed;
+
+    const family: c_int = switch (addr) {
+        .ip4 => ws.AF.INET,
+        .ip6 => ws.AF.INET6,
+    };
+    const fd = socket_io.WSASocketW(family, ws.SOCK.STREAM, ws.IPPROTO.TCP, null, 0, socket_io.WSA_FLAG_NO_HANDLE_INHERIT);
+    if (@intFromPtr(fd) == std.math.maxInt(usize)) return error.ConnectFailed;
+    errdefer socketClose(fd);
+
+    const result = switch (addr) {
+        .ip4 => |ip| blk: {
+            const native: ws.sockaddr.in = .{
+                .port = std.mem.nativeToBig(u16, ip.port),
+                .addr = @bitCast(ip.bytes),
+            };
+            break :blk socket_io.connect(fd, @ptrCast(&native), @sizeOf(ws.sockaddr.in));
+        },
+        .ip6 => |ip| blk: {
+            const native: ws.sockaddr.in6 = .{
+                .family = ws.AF.INET6,
+                .port = std.mem.nativeToBig(u16, ip.port),
+                .flowinfo = ip.flow,
+                .addr = ip.bytes,
+                .scope_id = ip.interface.index,
+            };
+            break :blk socket_io.connect(fd, @ptrCast(&native), @sizeOf(ws.sockaddr.in6));
+        },
+    };
+    if (result != 0) return error.ConnectFailed;
+    return fd;
+}
+
+pub fn disconnect(fd: std.posix.fd_t) void {
+    socketClose(fd);
+    if (builtin.target.os.tag == .windows) _ = socket_io.WSACleanup();
+}
 
 /// Write up to `len` bytes from `buf` to the socket. Returns the
 /// number of bytes written, or a negative value on error. Mirrors
