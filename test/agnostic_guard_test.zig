@@ -666,7 +666,6 @@ test "a name that spans CamelCase pieces flags (UIKitView), benign joins do not"
 }
 
 test "source symlinks are path-checked and followed inside the repository" {
-    if (@import("builtin").target.os.tag == .windows) return error.SkipZigTest; // symlinks need privileges there
     const io = std.testing.io;
     const gpa = std.testing.allocator;
     var tmp = std.testing.tmpDir(.{});
@@ -678,7 +677,10 @@ test "source symlinks are path-checked and followed inside the repository" {
     try tmp.dir.writeFile(io, .{ .sub_path = "repo/shared/clean.zig", .data = "const x = 1;\n" });
     try tmp.dir.writeFile(io, .{ .sub_path = "outside.zig", .data = "const x = 1;\n" });
     // Contents behind a clean link name are scanned under the link's path.
-    try tmp.dir.symLink(io, "../shared/dirty.zig", "repo/src/linked.zig", .{});
+    tmp.dir.symLink(io, "../shared/dirty.zig", "repo/src/linked.zig", .{}) catch |err| {
+        if (@import("builtin").os.tag == .windows and err == error.PermissionDenied) return error.SkipZigTest;
+        return err;
+    };
     // A forbidden link name is a path finding even when the target is clean.
     try tmp.dir.symLink(io, "../../shared/clean.zig", "repo/src/assets/steam.zig", .{});
     // Escaping the repository, dangling, or linking a directory: findings.
@@ -697,7 +699,7 @@ test "source symlinks are path-checked and followed inside the repository" {
 
     const expected = [_][]const u8{
         "src/linked.zig:2: 'sokol' ",
-        "src/assets/steam.zig: 'steam' in path ",
+        "src/assets" ++ std.fs.path.sep_str ++ "steam.zig: 'steam' in path ",
         "src/escape.zig: is a symlink to ",
         "src/dangling.zig: is a symlink that does not resolve",
         "src/linked_dir: is a symlink to a directory",
