@@ -452,6 +452,142 @@ test "@ref: cross-reference between prefab and scene entity" {
     try testing.expectEqual(@as(u64, @intCast(box_entity.?)), stored.container_id);
 }
 
+/// Writes `prefabs/<name>.jsonc` + `scene.jsonc` into `tmp_dir` and
+/// loads the scene into `game`.
+fn loadWithPrefab(game: *Game, tmp_dir: *std.testing.TmpDir, prefab_name: []const u8, prefab_src: []const u8, scene_src: []const u8) !void {
+    try tmp_dir.dir.createDir(std.testing.io, "prefabs", .default_dir);
+    var name_buf: [128]u8 = undefined;
+    const sub_path = try std.fmt.bufPrint(&name_buf, "prefabs/{s}.jsonc", .{prefab_name});
+    try tmp_dir.dir.writeFile(std.testing.io, .{ .sub_path = sub_path, .data = prefab_src });
+    try tmp_dir.dir.writeFile(std.testing.io, .{ .sub_path = "scene.jsonc", .data = scene_src });
+
+    const scene_path = try tmpPath(tmp_dir, "scene.jsonc");
+    defer testing.allocator.free(scene_path);
+    const prefab_path = try tmpPath(tmp_dir, "prefabs");
+    defer testing.allocator.free(prefab_path);
+    try Bridge.loadScene(game, scene_path, prefab_path);
+}
+
+fn findByHealth(game: *Game, current: f32) ?Game.EntityType {
+    var view = game.ecs_backend.view(.{Health}, .{});
+    defer view.deinit();
+    while (view.next()) |e| {
+        if (game.ecs_backend.getComponent(e, Health).?.current == current) return e;
+    }
+    return null;
+}
+
+/// Root ref `box`, child ref `item`, cross-referencing each other.
+const box_with_item_prefab =
+    \\{
+    \\  "ref": "box",
+    \\  "components": {
+    \\    "Health": { "current": 99, "max": 99 },
+    \\    "HoldsItem": { "item_id": "@item" }
+    \\  },
+    \\  "children": [
+    \\    {
+    \\      "ref": "item",
+    \\      "components": {
+    \\        "Health": { "current": 11, "max": 11 },
+    \\        "StoredIn": { "container_id": "@box" }
+    \\      }
+    \\    }
+    \\  ]
+    \\}
+;
+
+test "@ref: repeated top-level prefab instances keep internal refs per-instance (#804)" {
+    // Two top-level references to the same prefab. Each instance's
+    // `@box` / `@item` must resolve inside that instance, not to
+    // whichever instance registered the name last.
+    var tmp_dir = testing.tmpDir(.{});
+    defer tmp_dir.cleanup();
+    var game = Game.init(testing.allocator);
+    defer game.deinit();
+
+    try loadWithPrefab(&game, &tmp_dir, "box_with_item", box_with_item_prefab,
+        \\{
+        \\  "children": [
+        \\    { "prefab": "box_with_item", "overrides": { "Health": { "current": 61 } } },
+        \\    { "prefab": "box_with_item", "overrides": { "Health": { "current": 62 } } }
+        \\  ]
+        \\}
+    );
+
+    const box_a = findByHealth(&game, 61) orelse return error.TestUnexpectedResult;
+    const box_b = findByHealth(&game, 62) orelse return error.TestUnexpectedResult;
+
+    const item_a: u64 = game.ecs_backend.getComponent(box_a, HoldsItem).?.item_id;
+    const item_b: u64 = game.ecs_backend.getComponent(box_b, HoldsItem).?.item_id;
+    try testing.expect(item_a != 0);
+    try testing.expect(item_b != 0);
+    try testing.expect(item_a != item_b);
+
+    // Each item points back at its own box.
+    const Entity = Game.EntityType;
+    const stored_a = game.ecs_backend.getComponent(@as(Entity, @intCast(item_a)), StoredIn).?;
+    const stored_b = game.ecs_backend.getComponent(@as(Entity, @intCast(item_b)), StoredIn).?;
+    try testing.expectEqual(@as(u64, @intCast(box_a)), stored_a.container_id);
+    try testing.expectEqual(@as(u64, @intCast(box_b)), stored_b.container_id);
+}
+
+test "@ref: a prefab root's own ref is not published to the scene (#804)" {
+    // The scene declares its own `box` first, then instantiates a
+    // prefab whose root is also ref'd `box`. A scene-level `@box`
+    // resolves to the scene's entity; the prefab's name stays
+    // inside the instance (where its child still resolves it).
+    var tmp_dir = testing.tmpDir(.{});
+    defer tmp_dir.cleanup();
+    var game = Game.init(testing.allocator);
+    defer game.deinit();
+
+    try loadWithPrefab(&game, &tmp_dir, "box_with_item", box_with_item_prefab,
+        \\{
+        \\  "children": [
+        \\    { "ref": "box", "components": { "Health": { "current": 7, "max": 7 } } },
+        \\    { "prefab": "box_with_item" },
+        \\    { "components": { "Health": { "current": 3, "max": 3 }, "StoredIn": { "container_id": "@box" } } }
+        \\  ]
+        \\}
+    );
+
+    const scene_box = findByHealth(&game, 7) orelse return error.TestUnexpectedResult;
+    const prefab_box = findByHealth(&game, 99) orelse return error.TestUnexpectedResult;
+    const prefab_item = findByHealth(&game, 11) orelse return error.TestUnexpectedResult;
+    const referrer = findByHealth(&game, 3) orelse return error.TestUnexpectedResult;
+
+    try testing.expectEqual(@as(u64, @intCast(scene_box)), game.ecs_backend.getComponent(referrer, StoredIn).?.container_id);
+    try testing.expectEqual(@as(u64, @intCast(prefab_box)), game.ecs_backend.getComponent(prefab_item, StoredIn).?.container_id);
+    try testing.expectEqual(@as(u64, @intCast(prefab_item)), game.ecs_backend.getComponent(prefab_box, HoldsItem).?.item_id);
+}
+
+test "@ref: top-level reference overrides resolve scene refs declared later (#804)" {
+    // The reference's own scope is patched in pass 2, so an override
+    // naming a scene entity further down the file still resolves.
+    var tmp_dir = testing.tmpDir(.{});
+    defer tmp_dir.cleanup();
+    var game = Game.init(testing.allocator);
+    defer game.deinit();
+
+    try loadWithPrefab(&game, &tmp_dir, "container",
+        \\{ "components": { "Health": { "current": 88, "max": 88 } } }
+    ,
+        \\{
+        \\  "children": [
+        \\    { "ref": "mybox", "prefab": "container", "overrides": { "StoredIn": { "container_id": "@later" } } },
+        \\    { "ref": "later", "components": { "Health": { "current": 5, "max": 5 }, "StoredIn": { "container_id": "@mybox" } } }
+        \\  ]
+        \\}
+    );
+
+    const box = findByHealth(&game, 88) orelse return error.TestUnexpectedResult;
+    const later = findByHealth(&game, 5) orelse return error.TestUnexpectedResult;
+    try testing.expectEqual(@as(u64, @intCast(later)), game.ecs_backend.getComponent(box, StoredIn).?.container_id);
+    // Entry-level `ref` on a reference is still visible scene-wide.
+    try testing.expectEqual(@as(u64, @intCast(box)), game.ecs_backend.getComponent(later, StoredIn).?.container_id);
+}
+
 test "@ref: position offset applied correctly with refs" {
     // Parent at (100, 200), child at relative (10, 20).
     // Child should end up at absolute (110, 220).

@@ -141,9 +141,12 @@ within the same scope:
 Reference scope depends on the traversal path, not just whether an entity
 uses `prefab`:
 
-- `processEntities` loads direct scene entries into the scene-file
-  `RefContext`, including prefab references. Their root and inline descendant
-  names share that scope; repeated names can collide.
+- `processEntities` loads inline direct scene entries into the scene-file
+  `RefContext`. Their inline descendant names share that scope; repeated
+  names can collide. A direct entry that references a prefab gets its own
+  child context instead (#804): the names its prefab body declares, the
+  root's own `ref` included, stay local to that instance, and only an
+  explicit entry-level `ref` is published to the scene.
 - Children routed through `loadChildEntity` receive a child context when
   they reference a prefab; inline children reuse the parent context.
 - `spawnAndLinkNestedEntities` creates a child context for an entity nested
@@ -155,18 +158,20 @@ uses `prefab`:
 Child contexts chain to their parent for lookup, but their internal names
 remain local. An explicit call-site `ref` on the nested instance is also
 registered in the parent context. Isolation applies only where the traversal
-actually creates a child context. In particular, direct scene entries share
+actually creates a child context. In particular, inline direct scene entries share
 the scene context, and the immediate children of a component-nested entity
 share that entity's context; repeated internal names can collide in both
 cases.
 
 Resolution has two passes per context: collect names and deferred fields,
-then patch those fields. A nested context is patched as soon as that instance
-finishes loading, before later top-level scene siblings have loaded. Its
-lookups into enclosing scopes can therefore only find names already
-registered there; a reference to a later sibling remains unresolved (the
-loader logs it and leaves the field at zero). The scene context's own second
-pass runs after all its direct entries load. References from an included
+then patch those fields. A nested context below a direct entry is patched as
+soon as that instance finishes loading, before later top-level scene siblings
+have loaded. Its lookups into enclosing scopes can therefore only find names
+already registered there; a reference to a later sibling remains unresolved
+(the loader logs it and leaves the field at zero). The scene context's own
+second pass runs after all its direct entries load, and the contexts of
+top-level prefab references are patched in that pass too, so their lookups
+can find any scene-scope name. References from an included
 file belong to that file's separate context and are not visible to the
 including scene.
 
