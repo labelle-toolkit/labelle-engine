@@ -23,6 +23,7 @@ jobs:
   # ============================================================================
   android-build:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     # ci/mobile_physics_test directory does not exist on this branch.
     # Disabled during 0.16 migration — re-enable once the test asset lands.
     if: false
@@ -135,6 +136,7 @@ jobs:
   # ============================================================================
   native-physics-test:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     # ci/mobile_physics_test directory does not exist on this branch.
     # Disabled during 0.16 migration — re-enable once the test asset lands.
     if: false
