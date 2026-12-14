@@ -197,6 +197,75 @@ pub const DirectTexture = struct {
 /// on the World, not the Game: see the field's doc comment for why.
 pub const DirectTextureStore = std.AutoHashMapUnmanaged(u32, DirectTexture);
 
+/// Ask `renderer` for the pixel dims of the texture behind `tex_id`, or
+/// null when it cannot say (no `getTextureInfo` seam, or an id it does
+/// not know). `tex_id` may be the engine's public `u32` or an
+/// already-typed handle: it is normalised to the seam's OWN parameter
+/// type, the same way `nativeTextureId` / `unloadTexture` do, because
+/// the real `GfxRenderer` declares no `TextureId` of its own.
+///
+/// A free function, not a `Mixin` method, so the scene-side catalog
+/// bridges (`scene_mixin.zig`, which take `game: anytype`) can reach it.
+pub fn rendererTextureDims(renderer: anytype, tex_id: anytype) ?atlas_mod.TextureManager.TextureDims {
+    const R = @typeInfo(@TypeOf(renderer)).pointer.child;
+    if (comptime !@hasDecl(R, "getTextureInfo")) return null;
+    const Param = @typeInfo(@TypeOf(R.getTextureInfo)).@"fn".param_types[1].?;
+    const info = renderer.getTextureInfo(normalizeHandle(Param, tex_id)) orelse return null;
+    // Keyed off the VALUE's type: the real seam's return type depends on
+    // `self` (generic), so it cannot be reflected from the declaration.
+    // A renderer whose `TextureInfo` carries no size (the tilemap test
+    // fakes expose only `backend_texture`) simply has no dims to give.
+    const Info = @TypeOf(info);
+    if (comptime @hasField(Info, "width") and @hasField(Info, "height")) {
+        return .{
+            .width = clampToU32(info.width),
+            .height = clampToU32(info.height),
+        };
+    } else {
+        return null;
+    }
+}
+
+pub fn clampToU32(v: f32) u32 {
+    if (!std.math.isFinite(v) or v <= 0) return 0;
+    // `@floatFromInt(maxInt(u32))` rounds *up* to 2^32 in f32
+    // because the f32 mantissa is only 24 bits, so comparing
+    // against it would let `@intFromFloat` see exactly 2^32 —
+    // one above the u32 range, triggering UB / safety panic.
+    // The largest f32 value strictly less than 2^32 is
+    // 4_294_967_040 (= 2^32 - 2^8). Clamp to that.
+    const max_safe: f32 = 4_294_967_040.0;
+    if (v >= max_safe) return std.math.maxInt(u32);
+    return @intFromFloat(v);
+}
+
+/// Bind a catalog-uploaded image to its pending atlas, deriving
+/// `texture_scale` from the texture's REAL dims (engine#815).
+///
+/// Every catalog → `TextureManager` bridge goes through here: the
+/// blocking `loadAtlasIfNeeded` shim, the scene-change / post-load
+/// gates and the per-tick `bridgeAllReadyImageAssets` walk. They used
+/// to pass `null` dims, so a catalog atlas shipping a downscaled PNG
+/// kept `texture_scale = 1.0` and sampled its source rects in the
+/// JSON's logical pixel grid — off the edge of the smaller texture —
+/// while the same atlas loaded eagerly (`loadAtlas`) scaled correctly.
+///
+/// The dims resolve because the assembler's `ImageBackendAdapter` calls
+/// `renderer.registerCatalogTexture(handle, tex)` right after
+/// `uploadTexture` (labelle-gfx#248), and the catalog only publishes
+/// `entry.resource` once that upload has returned. So by the time a
+/// caller holds a handle, `getTextureInfo` can answer for it. When it
+/// cannot (an older gfx, a renderer without the seam, an adapter that
+/// does not register), the dims are null and the scale keeps its 1.0
+/// fallback — the previous behaviour, not a failure.
+///
+/// Returns `markPendingLoaded`'s errors unchanged (`AtlasNotPending` for
+/// the routine already-bound no-op, `AtlasNotFound`).
+pub fn bindCatalogAtlas(game: anytype, name: []const u8, handle: u32) !void {
+    const dims = rendererTextureDims(game.renderer, handle);
+    try game.atlas_manager.markPendingLoaded(name, handle, dims);
+}
+
 pub fn Mixin(comptime Game: type) type {
     const Sprite = Game.SpriteComp;
     // The renderer plugin behind `game.renderer` (a `*RenderImpl`), named
@@ -486,27 +555,13 @@ pub fn Mixin(comptime Game: type) type {
                 else => return error.WrongAssetKind,
             };
 
-            // `markPendingLoaded` gets `null` dims, so texture_scale falls
-            // back to 1.0. Atlases that shipped a downscaled PNG and relied
-            // on automatic scale derivation need an explicit workflow — out
-            // of scope for #443.
-            //
-            // STALE UNTIL 2026-08: this comment used to claim the catalog
-            // path does not populate the renderer's texture side-table, and
-            // that `getTextureInfo` therefore returns null for
-            // catalog-uploaded textures. That stopped being true with
-            // labelle-gfx#248: the assembler-emitted `ImageBackendAdapter`
-            // calls `renderer.registerCatalogTexture(handle, tex)`
-            // immediately after `uploadTexture`, which puts the handle in
-            // the very map `getTextureInfo` / `nativeTextureId` read.
-            //
-            // The claim outlived the fix and misled a reviewer of #814 into
-            // reporting that the backend-handle seam cannot resolve catalog
-            // handles. It can. Passing `null` here is now a missed
-            // opportunity rather than a necessity — deriving real dims for
-            // catalog atlases is a behaviour change, so it is left as
-            // follow-up rather than folded into this PR.
-            try self.atlas_manager.markPendingLoaded(name, id, null);
+            // Real texture dims, so a downscaled PNG derives its
+            // texture_scale here exactly as it does on the eager
+            // `loadAtlas` path (engine#815). This used to pass `null` on
+            // the belief that catalog textures never reach the renderer's
+            // side-table; that stopped being true with labelle-gfx#248.
+            // See `bindCatalogAtlas` for the ordering argument.
+            try bindCatalogAtlas(self, name, id);
             return true;
         }
 
@@ -916,25 +971,7 @@ pub fn Mixin(comptime Game: type) type {
         }
 
         pub fn queryTextureDims(self: *Game, tex_id: anytype) ?atlas_mod.TextureManager.TextureDims {
-            if (!@hasDecl(@TypeOf(self.renderer.*), "getTextureInfo")) return null;
-            const info = self.renderer.getTextureInfo(tex_id) orelse return null;
-            return .{
-                .width = clampToU32(info.width),
-                .height = clampToU32(info.height),
-            };
-        }
-
-        pub fn clampToU32(v: f32) u32 {
-            if (!std.math.isFinite(v) or v <= 0) return 0;
-            // `@floatFromInt(maxInt(u32))` rounds *up* to 2^32 in f32
-            // because the f32 mantissa is only 24 bits, so comparing
-            // against it would let `@intFromFloat` see exactly 2^32 —
-            // one above the u32 range, triggering UB / safety panic.
-            // The largest f32 value strictly less than 2^32 is
-            // 4_294_967_040 (= 2^32 - 2^8). Clamp to that.
-            const max_safe: f32 = 4_294_967_040.0;
-            if (v >= max_safe) return std.math.maxInt(u32);
-            return @intFromFloat(v);
+            return rendererTextureDims(self.renderer, tex_id);
         }
 
         pub fn getTextureManager(self: *Game) *atlas_mod.TextureManager {

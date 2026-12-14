@@ -98,12 +98,20 @@ fn MockRenderer(comptime Entity: type) type {
             return @fromBackingInt(@intCast(mock_tex_id));
         }
 
-        // Not used on the catalog path (the catalog-managed upload
-        // bypasses the renderer's texture side-table), but the shim
-        // compiles the `queryTextureDims` call against it. Returning
-        // `null` matches the adapter-uploaded-texture reality.
-        pub fn getTextureInfo(_: *const Self, _: core.TextureId) ?TextureInfo {
-            return null;
+        // The seam the catalog bridges read real texture dims from
+        // (engine#815). In a real game the assembler's
+        // `ImageBackendAdapter` registers every catalog upload with
+        // `registerCatalogTexture` (labelle-gfx#248), so this answers for
+        // catalog handles. Defaults to `null` — "renderer does not know
+        // this texture" — so tests that don't opt in keep the 1.0 scale
+        // fallback. The return type depends on `self`, exactly like the
+        // real `GfxRendererWith.getTextureInfo`, which makes this a
+        // GENERIC function: the engine must not reflect its return type.
+        // (`texture_info` / `last_info_query` are declared with the other
+        // instance fields below.)
+        pub fn getTextureInfo(self: *const Self, id: core.TextureId) ?@TypeOf(self.*).TextureInfo {
+            @constCast(self).last_info_query = id;
+            return self.texture_info;
         }
 
         // #328 phase 4: the seam `game.nativeTextureId` forwards to. Present
@@ -126,6 +134,8 @@ fn MockRenderer(comptime Entity: type) type {
         // told, with no leakage between tests.
         unload_calls: u32 = 0,
         last_unloaded: ?core.TextureId = null,
+        texture_info: ?TextureInfo = null,
+        last_info_query: ?core.TextureId = null,
         pub fn unloadTexture(self: *Self, id: core.TextureId) void {
             self.unload_calls += 1;
             self.last_unloaded = id;
@@ -306,6 +316,82 @@ test "shim: isAtlasLoaded is false for unregistered and pending, true after load
 
     _ = try game.loadAtlasIfNeeded("pending");
     try testing.expect(game.isAtlasLoaded("pending"));
+}
+
+// ── Catalog atlases derive texture_scale from real dims (engine#815) ──
+//
+// The JSON below is authored against a 64x32 sheet; the renderer reports
+// the uploaded texture as 32x16 — a downscaled PNG. The eager `loadAtlas`
+// path has always derived a 0.5 scale from that; the catalog bridges used
+// to pass `null` dims and leave it at 1.0, sampling off the texture edge.
+
+const downscaled_atlas_json: []const u8 =
+    \\{ "frames": { "hero": { "frame": { "x": 32, "y": 16, "w": 32, "h": 16 } } },
+    \\  "meta": { "size": { "w": 64, "h": 32 } } }
+;
+
+test "shim: loadAtlasIfNeeded derives texture_scale from the catalog texture's real dims" {
+    Mock.reset();
+    engine.ImageLoader.setBackend(Mock.backend);
+    defer engine.ImageLoader.clearBackend();
+
+    var game = TestGame.init(testing.allocator);
+    defer game.deinit();
+    game.renderer.texture_info = .{ .width = 32, .height = 16 };
+
+    try game.registerAtlasFromMemory("hero", downscaled_atlas_json, fake_png, file_type);
+    try testing.expect(try game.loadAtlasIfNeeded("hero"));
+
+    // Queried with the CATALOG handle (the mock backend's first upload).
+    try testing.expectEqual(@as(u32, 900), @backingInt(game.renderer.last_info_query.?));
+    const found = game.findSprite("hero").?;
+    try testing.expectEqual(@as(u32, 900), found.texture_id);
+    try testing.expectEqual(@as(f32, 0.5), found.texture_scale_x);
+    try testing.expectEqual(@as(f32, 0.5), found.texture_scale_y);
+}
+
+test "shim: loadAtlasIfNeeded keeps the 1.0 scale when the renderer cannot report dims" {
+    Mock.reset();
+    engine.ImageLoader.setBackend(Mock.backend);
+    defer engine.ImageLoader.clearBackend();
+
+    var game = TestGame.init(testing.allocator);
+    defer game.deinit();
+    // `texture_info` left null: an older gfx / an adapter that never
+    // registered the handle. The previous behaviour, not a failure.
+
+    try game.registerAtlasFromMemory("hero", downscaled_atlas_json, fake_png, file_type);
+    try testing.expect(try game.loadAtlasIfNeeded("hero"));
+
+    const found = game.findSprite("hero").?;
+    try testing.expectEqual(@as(f32, 1.0), found.texture_scale_x);
+    try testing.expectEqual(@as(f32, 1.0), found.texture_scale_y);
+}
+
+test "bridgeAllReadyImageAssets: a per-tick rebind derives texture_scale from real dims too" {
+    Mock.reset();
+    engine.ImageLoader.setBackend(Mock.backend);
+    defer engine.ImageLoader.clearBackend();
+
+    var game = TestGame.init(testing.allocator);
+    defer game.deinit();
+    game.renderer.texture_info = .{ .width = 32, .height = 16 };
+
+    try game.registerAtlasFromMemory("hero", downscaled_atlas_json, fake_png, file_type);
+    _ = try game.loadAtlasIfNeeded("hero");
+
+    // Re-arm the binding the way a scene release / surface loss does
+    // (engine#821) while the catalog entry stays `.ready`, and change what
+    // the renderer reports, so only the per-tick bridge can produce the
+    // new scale.
+    game.atlas_manager.invalidateAtlasBinding("hero");
+    game.renderer.texture_info = .{ .width = 16, .height = 8 };
+    game.bridgeAllReadyImageAssets();
+
+    const found = game.findSprite("hero").?;
+    try testing.expectEqual(@as(u32, 900), found.texture_id);
+    try testing.expectEqual(@as(f32, 0.25), found.texture_scale_x);
+    try testing.expectEqual(@as(f32, 0.25), found.texture_scale_y);
 }
 
 // ── Hard-deadline harness ──
