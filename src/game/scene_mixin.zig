@@ -3,6 +3,7 @@ const std = @import("std");
 const builtin = @import("builtin");
 const asset_manifest_mod = @import("../asset_manifest.zig");
 const prefab_cache_mod = @import("../jsonc/prefab_cache.zig");
+const atlas_mixin = @import("atlas_mixin.zig");
 const PrefabCache = prefab_cache_mod.PrefabCache;
 
 /// Build a `PrefabResolver` over the game's live `PrefabCache` so sprite-based
@@ -368,7 +369,7 @@ fn bridgeImageAssetsToAtlasManager(game: anytype, assets: []const []const u8) vo
         // return today, so swallow exactly those — but surface
         // anything else instead of a blanket `catch {}` so a future
         // genuine bind failure can't vanish silently (#697).
-        game.atlas_manager.markPendingLoaded(asset_name, handle, null) catch |err| {
+        atlas_mixin.bindCatalogAtlas(game, asset_name, handle) catch |err| {
             if (err != error.AtlasNotPending and err != error.AtlasNotFound) {
                 game.log.err(
                     "bridgeImageAssetsToAtlasManager: unexpected atlas bind failure for '{s}': {s}",
@@ -446,7 +447,7 @@ fn bridgeAllReadyImageAssets_impl(game: anytype) void {
         // than letting a blanket `catch {}` hide it (#697). The guard
         // keeps the normal per-frame path silent (no log spam), since
         // those two are the only errors `markPendingLoaded` returns today.
-        game.atlas_manager.markPendingLoaded(kv.key_ptr.*, handle, null) catch |err| {
+        atlas_mixin.bindCatalogAtlas(game, kv.key_ptr.*, handle) catch |err| {
             if (err != error.AtlasNotPending and err != error.AtlasNotFound) {
                 game.log.err(
                     "bridgeAllReadyImageAssets: unexpected atlas bind failure for '{s}': {s}",
