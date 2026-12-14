@@ -472,20 +472,24 @@ pub fn EntityWalker(comptime GameType: type, comptime Components: type, comptime
 
             pub fn visit(self: @This(), node: tree_walker.Node(VisitError)) VisitError!void {
                 if (node.origin == .root) return;
-                if (uf.entityPatch(node.obj, self.arena, SilentLog{}) catch null) |patch| {
-                    try self.collect(patch);
-                }
+                const patch = uf.entityPatch(node.obj, self.arena, SilentLog{}) catch null;
+                if (patch) |p| try self.collect(p, null);
                 if (node.prefab_root) |pr| {
                     if (uf.prefabComponents(pr, self.arena, SilentLog{}) catch null) |pc| {
-                        try self.collect(pc);
+                        // A nested instance whose own patch sets a
+                        // root default to `null` does not carry it.
+                        try self.collect(pc, patch);
                     }
                 }
             }
 
-            fn collect(self: @This(), obj: Value.Object) VisitError!void {
+            fn collect(self: @This(), obj: Value.Object, removals: ?Value.Object) VisitError!void {
                 for (obj.entries) |e| {
                     if (e.value == .null_value) continue;
                     if (!uf.isComponentKeyShape(e.key)) continue;
+                    if (removals) |r| {
+                        if (r.get(e.key)) |rv| if (rv == .null_value) continue;
+                    }
                     try self.set.put(e.key, {});
                 }
             }

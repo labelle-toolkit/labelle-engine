@@ -181,3 +181,29 @@ test "a component-array reference removing a nested-only component gets @ref gui
     try testing.expect(uf.alreadyWarnedKey("override-root-attach:bin807:industry__Hinge807"));
     try testing.expect(!uf.alreadyWarnedKey("noop-removal:industry__Hinge807"));
 }
+
+test "a nested prefab instance that removes its root's K does not count as carrying K (#807)" {
+    var fx = try Fixture.init(&.{
+        .{
+            "prefabs/leaf807.jsonc",
+            \\{ "industry__Widget807": { "n": 1 } }
+        },
+        .{
+            "prefabs/outer807.jsonc",
+            \\{ "children": [ { "prefab": "leaf807", "industry__Widget807": null } ] }
+        },
+    });
+    defer fx.deinit();
+    var game = Game.init(testing.allocator);
+    defer game.deinit();
+    try Bridge.loadSceneFromSource(&game,
+        \\{ "children": [
+        \\  { "prefab": "outer807", "industry__Widget807": null }
+        \\] }
+    , fx.prefab_path);
+
+    // The nested `leaf807` drops the component its root declares, so
+    // nothing in `outer807` carries it: generic no-op, not @ref guidance.
+    try testing.expect(uf.alreadyWarnedKey("noop-removal:industry__Widget807"));
+    try testing.expect(!uf.alreadyWarnedKey("override-root-attach:outer807:industry__Widget807"));
+}
