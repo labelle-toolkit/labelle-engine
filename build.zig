@@ -227,6 +227,9 @@ pub fn build(b: *std.Build) void {
         "test/jsonc/unknown_component_warn_test.zig",
         // #808 — unknown components must not spawn ghost nested entities.
         "test/jsonc/unknown_component_nested_test.zig",
+        // #807 — reference own-removal diagnostics: dedup probe, carried-key
+        // collector, and component-array references.
+        "test/jsonc/nested_removal_probe_test.zig",
         // C2 — a project-registered component named `Tilemap` must win over
         // the engine built-in in the scene loader (no silent shadowing).
         "test/jsonc/tilemap_precedence_test.zig",

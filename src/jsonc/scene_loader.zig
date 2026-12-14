@@ -72,6 +72,7 @@ pub fn SceneLoader(comptime GameType: type, comptime Components: type) type {
         // ── Entity-tree walker ─────────────────────────────────
         pub const loadEntityInternal = Walker.loadEntityInternal;
         pub const loadChildEntity = Walker.loadChildEntity;
+        pub const warnOverrideOnlyNestedComponents = Walker.warnOverrideOnlyNestedComponents;
 
         // ── Nested-entity spawn (component array fields) ───────
         pub const spawnAndLinkNestedEntities = Nested.spawnAndLinkNestedEntities;

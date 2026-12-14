@@ -451,7 +451,8 @@ pub fn EntityWalker(comptime GameType: type, comptime Components: type, comptime
 
         /// A logger that swallows everything — the nested-component
         /// scan below re-parses patch views purely to read key names;
-        /// the instantiation pass already emitted any warnings.
+        /// the instantiation pass already emitted any warnings. Also
+        /// records silent dedup markers via `uf.warnOnceKey` (#807).
         const SilentLog = struct {
             pub fn warn(_: @This(), comptime _: []const u8, _: anytype) void {}
             pub fn err(_: @This(), comptime _: []const u8, _: anytype) void {}
@@ -460,6 +461,10 @@ pub fn EntityWalker(comptime GameType: type, comptime Components: type, comptime
         /// Tree-walker visitor that collects the component names
         /// declared by every entity in a prefab's body (patch keys +
         /// resolved prefab-root components), excluding the walk root.
+        /// Only component-shaped keys with a non-null value count as
+        /// "carried": a data-shaped key or a nested `K: null` removal
+        /// would otherwise route an override to the `@ref`-guidance
+        /// warning instead of the shape-gated no-op path (#807).
         const NestedComponentNames = struct {
             pub const VisitError = error{OutOfMemory};
             set: *std.StringHashMap(void),
@@ -467,17 +472,25 @@ pub fn EntityWalker(comptime GameType: type, comptime Components: type, comptime
 
             pub fn visit(self: @This(), node: tree_walker.Node(VisitError)) VisitError!void {
                 if (node.origin == .root) return;
-                if (uf.entityPatch(node.obj, self.arena, SilentLog{}) catch null) |patch| {
-                    for (patch.entries) |e| {
-                        if (!uf.isTargetKey(e.key)) try self.set.put(e.key, {});
-                    }
-                }
+                const patch = uf.entityPatch(node.obj, self.arena, SilentLog{}) catch null;
+                if (patch) |p| try self.collect(p, null);
                 if (node.prefab_root) |pr| {
                     if (uf.prefabComponents(pr, self.arena, SilentLog{}) catch null) |pc| {
-                        for (pc.entries) |e| {
-                            if (!uf.isTargetKey(e.key)) try self.set.put(e.key, {});
-                        }
+                        // A nested instance whose own patch sets a
+                        // root default to `null` does not carry it.
+                        try self.collect(pc, patch);
                     }
+                }
+            }
+
+            fn collect(self: @This(), obj: Value.Object, removals: ?Value.Object) VisitError!void {
+                for (obj.entries) |e| {
+                    if (e.value == .null_value) continue;
+                    if (!uf.isComponentKeyShape(e.key)) continue;
+                    if (removals) |r| {
+                        if (r.get(e.key)) |rv| if (rv == .null_value) continue;
+                    }
+                    try self.set.put(e.key, {});
                 }
             }
         };
@@ -488,7 +501,14 @@ pub fn EntityWalker(comptime GameType: type, comptime Components: type, comptime
         /// carry it — the override lands on the root, which is almost
         /// never what the author meant. Best-effort: any walk failure
         /// just skips the warning (the real load reports real errors).
-        fn warnOverrideOnlyNestedComponents(
+        ///
+        /// Also the own-removal diagnostic for a reference: a removal
+        /// of a component the root does not declare routes to the
+        /// `@ref`-guidance warning (a nested entity carries it) or the
+        /// generic no-op warning (nothing carries it). Shared with
+        /// `spawnAndLinkNestedEntities`, whose component-array
+        /// references the top-level walk cannot see (#807).
+        pub fn warnOverrideOnlyNestedComponents(
             game: *GameType,
             entity_obj: Value.Object,
             override_components: ?Value.Object,
@@ -523,18 +543,29 @@ pub fn EntityWalker(comptime GameType: type, comptime Components: type, comptime
             // The walk below is pure diagnostics — skip it when every
             // orphan key has already produced its (deduplicated)
             // warning, so N instances of one prefab pay for one walk,
-            // not N (CodeRabbit on #802).
+            // not N (CodeRabbit on #802). Data-shaped keys can never
+            // warn (the collector and `warnNoopRemoval` both ignore
+            // them), so they never force a walk.
             var any_unwarned = false;
             for (sc.entries) |e| {
+                if (!uf.isComponentKeyShape(e.key)) continue;
                 var kbuf: [256]u8 = undefined;
-                const k = if (e.value == .null_value)
-                    std.mem.print(&kbuf, "noop-removal:{s}", .{e.key}) catch continue
-                else
-                    std.mem.print(&kbuf, "override-root-attach:{s}:{s}", .{ pname, e.key }) catch continue;
-                if (!uf.alreadyWarnedKey(k)) {
-                    any_unwarned = true;
-                    break;
+                const attach = std.mem.print(&kbuf, "override-root-attach:{s}:{s}", .{ pname, e.key }) catch continue;
+                if (uf.alreadyWarnedKey(attach)) continue;
+                // A removal's emitted key depends on the walk's outcome:
+                // the prefab-specific `@ref` guidance when a nested
+                // entity carries the component, else the prefab-agnostic
+                // `noop-removal:<component>`. That generic key may have
+                // fired for a DIFFERENT prefab, so it cannot gate this
+                // walk (#807); probe the per-prefab route marker set
+                // below instead.
+                if (e.value == .null_value) {
+                    var nbuf: [256]u8 = undefined;
+                    const routed = std.mem.print(&nbuf, "noop-removal-routed:{s}:{s}", .{ pname, e.key }) catch continue;
+                    if (uf.alreadyWarnedKey(routed)) continue;
                 }
+                any_unwarned = true;
+                break;
             }
             if (!any_unwarned) return;
 
@@ -574,6 +605,12 @@ pub fn EntityWalker(comptime GameType: type, comptime Components: type, comptime
                     // silent (adding a novel component is legal).
                     if (e.value == .null_value) {
                         to.warnNoopRemoval(game.log, e.key, null, null);
+                        // Silent per-prefab marker: this (prefab,
+                        // component) removal is routed, so later
+                        // instances can skip the walk (#807).
+                        var rbuf: [256]u8 = undefined;
+                        const routed = std.mem.print(&rbuf, "noop-removal-routed:{s}:{s}", .{ pname, e.key }) catch continue;
+                        uf.warnOnceKey(SilentLog{}, routed, "", .{});
                     }
                     continue;
                 }
