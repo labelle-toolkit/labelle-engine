@@ -218,15 +218,68 @@ pub fn SceneProcess(comptime GameType: type, comptime Components: type, comptime
                 try Self.checkEntityTreeCycles(game, entity_val, prefab_cache, &cycle_ctx);
             }
 
+            // Per-instance scopes for top-level prefab references,
+            // kept alive until pass 2 (see below).
+            var instance_ctxs: std.ArrayListUnmanaged(*RefContext) = .empty;
+            defer {
+                for (instance_ctxs.items) |ictx| {
+                    ictx.deinit();
+                    game.allocator.destroy(ictx);
+                }
+                instance_ctxs.deinit(game.allocator);
+            }
+
             // Pass 1: create entities, apply components (with
             // `@ref` → 0), collect refs.
+            //
+            // A top-level prefab reference loads into its own
+            // `RefContext`, chained to the scene's, so the refs its
+            // prefab body declares — the root's own `ref` included —
+            // stay local to that instance. Without this, repeated
+            // instances of a prefab collided on those names in the
+            // shared scene scope: last write won, and a `@ref` inside
+            // one instance could resolve to another instance's entity
+            // (#804). Only an explicit entry-level `ref` is published
+            // to the scene, the same rule `loadChildEntity` applies to
+            // prefab children (#425).
             for (entities_arr.items) |entity_val| {
-                _ = try Self.loadEntityInternal(game, entity_val, prefab_cache, 0, .{ .x = 0, .y = 0 }, ref_ctx, null);
+                const entity_obj = entity_val.asObject();
+                const is_reference = if (entity_obj) |obj| obj.getString("prefab") != null else false;
+                if (!is_reference) {
+                    _ = try Self.loadEntityInternal(game, entity_val, prefab_cache, 0, .{ .x = 0, .y = 0 }, ref_ctx, null);
+                    continue;
+                }
+
+                const ictx = try game.allocator.create(RefContext);
+                ictx.* = RefContext.init(game.allocator, ref_ctx);
+                instance_ctxs.append(game.allocator, ictx) catch |err| {
+                    ictx.deinit();
+                    game.allocator.destroy(ictx);
+                    return err;
+                };
+
+                const entity = try Self.loadEntityInternal(game, entity_val, prefab_cache, 0, .{ .x = 0, .y = 0 }, ictx, null);
+
+                if (entity_obj.?.getString("ref")) |scene_ref| {
+                    const entity_id: u64 = @intCast(entity);
+                    if (try ref_ctx.ref_map.fetchPut(scene_ref, entity_id)) |existing| {
+                        game.log.warn("[SceneRef] Duplicate ref '{s}' (entities {d} and {d})", .{ scene_ref, existing.value, entity_id });
+                    }
+                }
             }
 
             // Pass 2: patch `@ref` fields with resolved entity IDs.
+            // Instance scopes are patched here too, not right after
+            // their load, so a reference's `overrides` can still name
+            // a scene entity declared later in the file — lookups
+            // walk up to the now-complete scene scope.
             for (ref_ctx.deferred.items) |deferred| {
                 RefResolver.patchRefField(game, deferred, ref_ctx);
+            }
+            for (instance_ctxs.items) |ictx| {
+                for (ictx.deferred.items) |deferred| {
+                    RefResolver.patchRefField(game, deferred, ictx);
+                }
             }
         }
 
