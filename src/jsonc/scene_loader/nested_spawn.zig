@@ -297,6 +297,18 @@ pub fn NestedSpawn(comptime GameType: type, comptime Components: type, comptime 
                             );
                             const child_targets = child_own_targets orelse targets;
 
+                            // A component-array reference's OWN bare
+                            // overrides get the same diagnostics as a
+                            // top-level reference (#807): the enclosing
+                            // reference's walk cannot see overrides
+                            // authored inside the array, so a typo'd
+                            // removal here would otherwise vanish
+                            // silently. Pre-fold patch, as in
+                            // `loadEntityInternal`.
+                            if (child_is_reference) {
+                                Self.warnOverrideOnlyNestedComponents(game, child_obj, child_parts.components, child_prefab_comps, prefab_cache);
+                            }
+
                             // Precompute the effective (merged) value
                             // for each override entry once, in
                             // `merge_arena`, so the apply-component
@@ -308,16 +320,15 @@ pub fn NestedSpawn(comptime GameType: type, comptime Components: type, comptime 
                                 const slice = merge_arena.allocator().alloc(?Value, sc.entries.len) catch break :blk null;
                                 for (sc.entries, 0..) |e, i| {
                                     if (child_removal_active and e.value == .null_value) {
-                                        // Removal diagnostics are
-                                        // aggregated across the fan-out
-                                        // (`noteRemovalsCarried` /
-                                        // `checkAllMatched`, #806); a
-                                        // child's OWN typo'd removal is
-                                        // caught by the top-level
-                                        // reference's specialized walk
-                                        // when reachable, and stays a
-                                        // silent no-op otherwise —
-                                        // matching pre-#806 behavior.
+                                        // Removal diagnostics live
+                                        // elsewhere: fold-contributed
+                                        // removals are aggregated across
+                                        // the fan-out (`noteRemovalsCarried`
+                                        // / `checkAllMatched`, #806); the
+                                        // child's OWN removals were
+                                        // diagnosed above by
+                                        // `warnOverrideOnlyNestedComponents`
+                                        // (#807).
                                         slice[i] = null;
                                     } else if (uf.mergedOverride(child_prefab_comps, e.key, e.value, merge_arena.allocator())) |eff| {
                                         slice[i] = eff;
