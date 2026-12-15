@@ -493,7 +493,7 @@ test "a game with no tilemap ticks nothing" {
     while (i < 10) : (i += 1) game.tick(1.0 / 60.0);
     // Nothing to assert but the absence of a crash and of work: the empty
     // side table short-circuits before the iterator is even built.
-    try testing.expectEqual(@as(usize, 0), game.tilemaps.count());
+    try testing.expectEqual(@as(usize, 0), game.active_world.tilemaps.count());
 }
 
 // ── The pre-#351 gfx generation ─────────────────────────────────────────

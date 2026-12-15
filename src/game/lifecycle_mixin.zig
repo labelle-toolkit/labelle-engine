@@ -96,11 +96,9 @@ pub fn Mixin(comptime Game: type) type {
             if (self.active_world_name) |name| {
                 self.allocator.free(name);
             }
-            // Tilemap runtimes (T2 Phase 2) — MUST run before the active
-            // world's renderer is torn down: each runtime unloads the
-            // tileset textures it uploaded through `renderer.unloadTexture`
-            // (F1), so the renderer has to still be alive.
-            self.deinitTilemaps();
+            // Tilemap runtimes (T2 Phase 2) are per-world (#704):
+            // `World.deinit` frees them before its own renderer goes, for
+            // the shelved worlds above and the active world below.
 
             // Particle sims (#750) — free the per-emitter pools + the table.
             self.deinitParticleSystems();
