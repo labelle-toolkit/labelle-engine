@@ -39,7 +39,6 @@ const StubAudio = engine.StubAudio;
 const StubVideo = engine.StubVideo;
 const StubGui = engine.StubGui;
 const StubLogSink = engine.StubLogSink;
-const editor_api = engine.editor_api;
 
 const MockBackend = core.mock_backend.MockBackend;
 
@@ -594,27 +593,6 @@ test "save/load round-trips explicit layer_bindings (T3)" {
         }
         try testing.expect(found);
     }
-}
-
-test "scene digest reports the tilemap entity" {
-    const G = TilemapGame();
-    var game = G.init(testing.allocator);
-    defer game.deinit();
-    try registerFixture(&game);
-
-    const e = game.createEntity();
-    game.setPosition(e, .{ .x = 10, .y = 20 });
-    game.addTilemap(e, .{ .asset_name = "level.tmx" });
-
-    var runner = struct { ticks: u32 = 0 }{};
-    editor_api.bind(&game, &runner);
-    defer editor_api.unbind();
-
-    var buf: [4096]u8 = undefined;
-    const n = editor_api.editor_scene_digest(&buf, buf.len);
-    const digest = buf[0..n];
-
-    try testing.expect(std.mem.indexOf(u8, digest, "\"tilemap\":\"level.tmx\"") != null);
 }
 
 // A `.down` (screen-native) project — the tilemap y-flip is the identity.

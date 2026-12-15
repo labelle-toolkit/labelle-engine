@@ -5,6 +5,14 @@
 **Date:** 2026-07-08
 **Tracking:** labelle-engine (this RFC) · reframes labelle-engine#564 · relates to labelle-engine#560 (RFC-UNIFY-SCENES-AND-PREFABS)
 
+> **Update (labelle-engine#950):** labelle-studio support was removed from
+> labelle, together with the engine's studio editor bridge (`editor_api.zig`,
+> the `editor_*` exports, the scene digest and apply-while-paused). The studio
+> sections below are kept as design history only. What remains in the engine
+> is the `Camera` component itself: seed-on-load, the JSON patch API
+> (`Game.applyCameraComponentJson`), default-camera insertion (#564), save/load
+> and the tagged camera slots.
+
 ## Problem
 
 labelle-studio treats a game as a tree of entities: it reads a scene digest, lists every entity in the Explorer, edits components in the Inspector, drags gizmos on the canvas, and round-trips the result back to `.jsonc`. This works for everything the game models as an ECS entity — sprites, prefabs, tilemaps — because those flow through the digest and the editor bridge as first-class entities.

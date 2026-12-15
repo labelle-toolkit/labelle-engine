@@ -12,7 +12,7 @@
 //! `main.zig` already owns argv parsing for `--preview-mode <host:port>`
 //! and ad-hoc game args. A new argv flag would mean either threading
 //! the parse through every generator template (raylib desktop/wasm,
-//! sokol desktop/mobile, Android) or stealing a bare positional
+//! bgfx desktop/mobile, Android) or stealing a bare positional
 //! token that the user might also want to forward to their game.
 //! `getenv` lives outside the argv parser entirely; the template hole
 //! is one runtime branch.
@@ -21,7 +21,7 @@ const std = @import("std");
 const builtin = @import("builtin");
 
 // libc `getenv` — works on every target the assembler-generated game
-// links against (raylib, sokol, sdl all pull libc in). Zig 0.16 removed
+// links against (raylib, bgfx, sdl all pull libc in). Zig 0.16 removed
 // `std.posix.getenv` and the `std.process.Environ.getPosix` replacement
 // needs a pre-constructed `Environ` value the game's `main.zig` doesn't
 // have on hand. Calling libc directly keeps the helper self-contained.

@@ -1,7 +1,7 @@
 //! Bounded live-instance prefab refresh (#691).
 //!
-//! After `editor_reload_prefab` swaps a prefab's registry entry
-//! (contract v1.3, `PrefabCache.replaceFromSource`), this module
+//! After `Game.reloadPrefabSource` swaps a prefab's registry entry
+//! (`PrefabCache.replaceFromSource`), this module
 //! re-applies the prefab's **`.transient`-policy components** onto the
 //! instances already spawned from it — the same component set the
 //! save/load contract already resets from prefab data on every
@@ -53,8 +53,7 @@
 //!
 //! Visibility: the refresh only writes ECS components. The renderer
 //! picks the change up on the next TICKED frame (`renderer.sync` lives
-//! in `tick`'s always-run block) — under `editor_pause` that is the
-//! next `editor_step`/resume, exactly like `editor_load_animation_def`.
+//! in `tick`'s always-run block), exactly like `loadAnimationDefSource`.
 //!
 //! Wired into `game.refresh_prefab_fn` by the scene loader's public
 //! entry points, right next to `spawn_prefab_fn` — the fn pointer (not

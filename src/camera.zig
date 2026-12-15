@@ -1,18 +1,17 @@
 //! Camera component (camera-prefabs MVP, labelle-engine#714 / RFC-CAMERA-PREFABS).
 //!
-//! A `Camera` entity makes the game camera an AUTHORED / seed entity the
-//! studio can select, inspect, gizmo, and save — WITHOUT taking the camera
-//! away from games that drive it from a gameplay script. The component is a
-//! **seed, not a leash**: it seeds `getCamera()` once on scene load and is
-//! re-applied every frame WHILE PAUSED (when no gameplay script is ticking to
-//! fight it); on resume the script drives again and the component lies
+//! A `Camera` entity makes the game camera an AUTHORED / seed entity that
+//! scenes and prefabs can declare and save — WITHOUT taking the camera away
+//! from games that drive it from a gameplay script. The component is a
+//! **seed, not a leash**: it seeds `getCamera()` on scene load (and on
+//! `loadGameState`); after that the script drives and the component lies
 //! dormant. See the RFC "soft ownership" section.
 //!
 //! **Engine built-in, NOT a `ComponentRegistry` component.** Like `Position`
 //! and `Tilemap` (`src/tilemap.zig`), `Camera` is handled by dedicated
 //! built-in channels — the scene loader (`jsonc/component_apply.zig`), the
-//! seed/apply sync (`game/camera_mixin.zig`), the studio digest, and the
-//! editor bridge (`editor_api.zig`). Do not register it in a game's
+//! seed / JSON-patch sync (`game/camera_mixin.zig`), and save/load. Do not
+//! register it in a game's
 //! `ComponentRegistry`.
 //!
 //! **Renderer-agnostic.** The engine takes no gfx dependency, so `Viewport`
@@ -100,8 +99,8 @@ pub const Camera = struct {
 /// True when game type `G` exposes a SETTABLE camera — i.e. its renderer has a
 /// real `CameraType` (not the `void` a camera-less/stub renderer publishes)
 /// with `setPosition`/`setZoom`. Used to comptime-fold the whole seed /
-/// apply-while-paused path away on camera-less renderers. Mirrors
-/// `editor_api.gameHasCamera`; the `!= void` guard short-circuits before the
+/// JSON-patch path away on camera-less renderers. The `!= void` guard
+/// short-circuits before the
 /// `@hasDecl(G.CameraType, …)` reflection so `void` never reaches it.
 pub fn hasSettableCamera(comptime G: type) bool {
     if (!@hasDecl(G, "CameraType")) return false;

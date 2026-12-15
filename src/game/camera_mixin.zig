@@ -4,13 +4,11 @@
 //! Two entry points, both comptime-folded to nothing on camera-less renderers:
 //!   - `seedCameraFromComponent` — find the (first) Camera entity, read its
 //!     WORLD position + `zoom`, and apply them to `getCamera()`. Called once
-//!     after scene instantiation (seed-on-load) and again every PAUSED frame
-//!     from `editor_api.frame` (apply-while-paused). It is the same operation
-//!     both times: the component reaches the live gfx camera, never the other
-//!     way around.
+//!     after scene instantiation (seed-on-load) and after `loadGameState`.
+//!     The component reaches the live gfx camera, never the other way
+//!     around.
 //!   - `applyCameraComponentJson` — MERGE a JSON patch into an entity's Camera
-//!     component (creating a default one when absent), then re-seed. Backs the
-//!     `editor_set_component("Camera", …)` bridge export.
+//!     component (creating a default one when absent), then re-seed.
 
 const std = @import("std");
 const core = @import("labelle-core");
@@ -28,8 +26,8 @@ pub fn Mixin(comptime Game: type) type {
 
     return struct {
         // Latching warn-once flags (camera-bound layers). Seeding runs on every
-        // PAUSED frame (apply-while-paused), so each diagnostic is emitted at
-        // most once per process rather than every frame. Struct-scope statics:
+        // scene load and JSON patch, so each diagnostic is emitted at most once
+        // per process rather than on every re-seed. Struct-scope statics:
         // one instantiation per concrete `Game`.
         var warned_unknown_tag = false;
         var warned_extra_main = false;
@@ -43,8 +41,7 @@ pub fn Mixin(comptime Game: type) type {
         ///      removed/renamed secondary camera never leaves a live bound
         ///      slot. Slot 0 (`"main"`) is untouched.
         ///   2. Iterate EVERY entity carrying `Position` + `Camera`, reading
-        ///      its WORLD position (`getWorldPosition`, matching the digest and
-        ///      `editor_set_entity_position`) plus `Camera.zoom`:
+        ///      its WORLD position (`getWorldPosition`) plus `Camera.zoom`:
         ///        * tag `"main"` → configure slot 0 via `getCamera()` (the
         ///          existing single-camera behavior) and tag it `"main"`. First
         ///          `"main"` wins; extras warn once.
@@ -220,11 +217,11 @@ pub fn Mixin(comptime Game: type) type {
         }
 
         /// MERGE a JSON patch into entity `ent`'s `Camera` component, then
-        /// re-seed `getCamera()` so a paused preview updates live. Only the
+        /// re-seed `getCamera()` so the live camera reflects it. Only the
         /// keys PRESENT in the patch are overwritten — a `{"zoom":…}` patch
         /// leaves an existing `viewport` intact (FLAG C, patch semantics). When
         /// the entity has no `Camera` yet, a default one is materialized and
-        /// patched (the studio's first gizmo edit authors the component).
+        /// patched (the first edit authors the component).
         ///
         /// Errors (leaving the entity untouched) when `source` is unparseable
         /// or its top level is not a JSON object. The parse tree lives in a
@@ -331,9 +328,9 @@ pub fn Mixin(comptime Game: type) type {
         /// found, else the freshly inserted default. Defers entirely (no-op,
         /// returns `null`) for a project that registered its OWN `Camera` in
         /// its `ComponentRegistry` (`camera_is_builtin == false`), mirroring
-        /// every other built-in Camera channel (save/load, digest). Independent
+        /// every other built-in Camera channel (save/load). Independent
         /// of whether the renderer has a settable camera: the inserted entity
-        /// exists for the studio (inspector / gizmo / save-load); the render
+        /// exists for authoring and save/load; the render
         /// seed (`seedCameraFromComponent`) still comptime-folds away on a
         /// camera-less renderer, leaving the renderer's slot-0 fallback intact.
         pub fn ensureDefaultCamera(self: *Game, root: Entity) ?Entity {

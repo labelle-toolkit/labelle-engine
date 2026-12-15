@@ -9,13 +9,9 @@
 //! active.
 //!
 //! The per-built-in branches are factored into `applySprite` /
-//! `applyShape` / `applyTilemap` / `applyCamera` / `applyImage` so the
-//! Script Runtime Contract (`src/script_contract.zig`, #737) can route
-//! `labelle_component_set` through the IDENTICAL machinery — scripts
-//! get write-parity with scenes by construction. The fns report
-//! whether the deserialize applied; `applyComponent` ignores the
-//! answer (scene loading stays fire-and-forget), the contract maps
-//! `false` to its rc `-1`.
+//! `applyShape` / `applyTilemap` / `applyCamera` / `applyImage`. The fns
+//! report whether the deserialize applied; `applyComponent` ignores the
+//! answer (scene loading stays fire-and-forget).
 //!
 //! Allocation lifetime — `deserialize`-side allocations (slices for
 //! `frames` / `entries` / etc.) land in

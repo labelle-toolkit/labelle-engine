@@ -125,7 +125,7 @@ pub const KernPair = struct { first: u32, second: u32, advance: f32 };
 
 Why this shape:
 
-- **8-bit alpha, not RGBA.** Fonts modulate against a draw colour at render time. RGBA would 4× the bandwidth for no benefit. The backend can expand to a single-channel GL_R8 / `.r8` sokol texture on upload, or expand to RGBA there if the GPU pipeline doesn't support single-channel sampling.
+- **8-bit alpha, not RGBA.** Fonts modulate against a draw colour at render time. RGBA would 4× the bandwidth for no benefit. The backend can expand to a single-channel GL_R8 / `.r8` texture on upload, or expand to RGBA there if the GPU pipeline doesn't support single-channel sampling.
 - **Pixel-space UVs.** Renderers normalise at draw time. Keeping integer pixel rects in the payload makes the bake output reproducible across atlas sizes and easier to debug visually.
 - **Pen-relative offsets pre-baked.** `xoff` / `yoff` already incorporate the glyph's bearing — the renderer just adds them to the pen position. Same shape as `stb_truetype`'s `aligned_quad` output.
 - **Codepoint index separate from `glyphs`.** Renderers look up by codepoint (`'A' = 0x41`); the glyph array is dense (zero-indexed). The separate lookup lets the bake step pack glyphs without leaving gaps for unused codepoints.
@@ -335,7 +335,7 @@ This is small enough to land in the same PR set as the loader. Anything bigger (
 - **Bake params plumbing**: assert two registrations of the same path with different `pixel_height` produce two entries with different `.ready` resources, and that the worker received the right params via the §7 `WorkRequest` extension.
 - **Integration**: extend `test/asset_catalog_test.zig` with a three-type scene manifest (image + audio + font). Proves all three `DecodedPayload` variants thread through without collision.
 - **Failure path**: malformed bytes → `decode` returns `error.CorruptTTF` → pump transitions to `.failed` → `setScene` consults `asset_failure_policy` (#444 wiring, unchanged).
-- **No real TTF bytes in the engine test** — those come in the backend-side tests (raylib-font, sokol-font) where `stb_truetype` is actually linked.
+- **No real TTF bytes in the engine test** — those come in the backend-side tests (e.g. raylib-font) where `stb_truetype` is actually linked.
 
 ### 11. Migration / compatibility
 
@@ -350,7 +350,7 @@ Four landable commits, each green.
 1. **Engine side — types + vtable.** Add `src/font_types.zig` (`FontId`). Flesh out `DecodedPayload.font` / `UploadedResource.font` to real types in `src/assets/loader.zig`. Add `Glyph` / `CodepointEntry` / `KernPair` / `FontBakeParams` to `src/assets/loaders/font.zig`. Replace the three stubs with real vtable bodies + module-level backend slot + `setBackend` / `clearBackend`. Add `WorkRequest.params` pass-through (§7). Add the unit test with a mock backend. CI green because no real `stb_truetype` links — the backend hook is test-injected.
 2. **Engine side — GUI hook-up.** Add `font: ?[]const u8` to `gui_types.Label`. Wire the GUI mixin to resolve the asset and pass `FontId` to the backend text-draw call when set. Default-font path unchanged.
 3. **Assembler side — file-type dispatch + codegen.** Assembler recognises `.ttf` / `.otf` extensions, reads per-resource `.font = .{ ... }` blocks from `project.labelle`, emits `catalog.registerFont(name, ext, bytes, params)` calls in generated `main.zig`. Unsupported extensions become a generate-time error. This PR is engine-unaware; it just plugs the right arguments into existing catalog calls.
-4. **Backend side — raylib-font + sokol-font adapters.** Each backend pulls `stb_truetype`, implements `decodeFont` via `stbtt_BakeFontBitmap` (or `stbtt_PackBegin` for better packing), registers via `font_loader.setBackend`. One PR per backend. Third-party backends can follow at their own pace — the engine ships with `FontBackendNotSet` as a legitimate early state for backends that haven't wired the hook yet.
+4. **Backend side — raylib-font adapter.** Each backend pulls `stb_truetype`, implements `decodeFont` via `stbtt_BakeFontBitmap` (or `stbtt_PackBegin` for better packing), registers via `font_loader.setBackend`. One PR per backend. Third-party backends can follow at their own pace — the engine ships with `FontBackendNotSet` as a legitimate early state for backends that haven't wired the hook yet.
 
 Steps 1 + 3 are the loader; step 2 is the minimum GUI surface so the loader is observably useful; step 4 is the per-backend wiring. The audio RFC (#447) lands in three steps because audio doesn't need the GUI hook.
 

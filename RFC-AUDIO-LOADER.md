@@ -23,7 +23,7 @@ This RFC closes that gap: a real `decodeAudio` / `uploadSound` / `freeSound` imp
 
 - **Streamed music.** Long tracks played via `MusicId` stream from disk/ROM directly through the audio backend; they are not discrete resources that benefit from catalog refcounting. They stay on the existing `AudioInterface` path. If the buffer size for a sound effect exceeds some threshold, that's a game-code concern, not an engine boundary.
 - **3D / spatial audio.** Positional audio is a runtime concern on top of loaded buffers — orthogonal to the loader.
-- **Multi-channel mixing, DSP, effect graphs.** Runtime concerns handled by the audio backend (raylib, sokol_audio, wgpu_audio), not by the asset system.
+- **Multi-channel mixing, DSP, effect graphs.** Runtime concerns handled by the audio backend (raylib, wgpu_audio), not by the asset system.
 - **Resampling / channel conversion.** Decoded buffers are handed to the backend at their native rate/channel count. The backend already handles device-rate conversion per sample during playback.
 
 ## Design
@@ -52,7 +52,7 @@ File type comes from the resource's filename extension at assembler codegen time
 
 Sample format is **signed 16-bit interleaved PCM** at the decoder's native sample rate. Rationale:
 
-- Both backends (raylib `LoadSoundFromWave`, sokol_audio's `saudio_push`) accept int16 PCM directly.
+- Backend audio APIs (e.g. raylib `LoadSoundFromWave`) accept int16 PCM directly.
 - 16-bit matches the WAV default and is the most common Vorbis decode target.
 - Float32 doubles the memory footprint for no audible benefit on mobile-class output.
 
@@ -202,7 +202,7 @@ No loader kind in the manifest — the resource entry in `project.labelle` alrea
 - **Unit**: `test/audio_loader_test.zig`. Mock `AudioBackend` injects a `decode` that returns a fixed PCM buffer from a hand-built "fake-wav" input; `upload` returns a sentinel `SoundId`; `unload` increments a counter. Round-trip: register → acquire → pump → assert `.ready` and sentinel resource → release → assert unload called and `.registered` state. Mirrors the existing image test at `src/assets/catalog.zig:711`.
 - **Integration**: extend `test/asset_catalog_test.zig` with a two-type scene manifest (image + audio). Proves `DecodedPayload.audio` and `UploadedResource.audio` thread through without collision.
 - **Failure path**: malformed bytes → `decode` returns `error.CorruptVorbis` → pump transitions to `.failed` → `setScene` consults `asset_failure_policy` (tested in #444 — reuses that path).
-- **No real WAV / OGG bytes in the engine test** — those come in the backend-side tests (raylib-audio, sokol-audio) where real decoders are linked.
+- **No real WAV / OGG bytes in the engine test** — those come in the backend-side tests (e.g. raylib-audio) where real decoders are linked.
 
 ### 8. Migration / compatibility
 
@@ -216,7 +216,7 @@ Three landable commits, each green.
 
 1. **Engine side — types + vtable.** Flesh out `DecodedPayload.audio` / `UploadedResource.audio` to real types, replace the three stubs in `audio.zig` with real-vtable bodies, add the module-level backend slot + `setBackend` / `clearBackend`. Add the unit test with a mock backend. CI green because no real decoder links — the backend hook is test-injected.
 2. **Assembler side — file-type dispatch + codegen.** Assembler recognises `.wav` / `.ogg` extensions, emits `catalog.register(name, .audio, ext, bytes)` calls in generated `main.zig`. Unsupported extensions become a generate-time error. This PR is engine-unaware; it just plugs the right arguments into existing catalog calls.
-3. **Backend side — raylib-audio + sokol-audio adapters.** Each backend pulls `dr_wav` + `stb_vorbis`, implements `decodeWav` / `decodeOgg`, registers via `audio_loader.setBackend`. One PR per backend. Third-party backends (sdl, bgfx, wgpu) can follow at their own pace — the engine ships with `AudioBackendNotSet` as a legitimate early state for backends that haven't wired the hook yet.
+3. **Backend side — raylib-audio adapter.** Each backend pulls `dr_wav` + `stb_vorbis`, implements `decodeWav` / `decodeOgg`, registers via `audio_loader.setBackend`. One PR per backend. Third-party backends (sdl, bgfx, wgpu) can follow at their own pace — the engine ships with `AudioBackendNotSet` as a legitimate early state for backends that haven't wired the hook yet.
 
 ## Open questions
 

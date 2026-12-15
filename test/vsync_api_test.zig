@@ -4,7 +4,7 @@
 //! The engine holds only the *desired* vsync flag; the generated
 //! `main.zig` frame loop drains `takeVsyncRequest()` and forwards a
 //! non-null result to the window backend (`window.setVsync` in
-//! backends/{sokol,bgfx}/src/window.zig). That keeps the library
+//! backends/bgfx/src/window.zig). That keeps the library
 //! backend-agnostic — same split as fullscreen.
 //!
 //! Note vsync defaults ON (every backend previously hardcoded vsync on),

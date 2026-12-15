@@ -31,11 +31,6 @@ pub fn Mixin(comptime Game: type) type {
             // could produce a `tf()` result this frame (scripts, GUI, and
             // the post-`tick` render all come later in the frame). `null`
             // (no generated module registered) is a single branch.
-            //
-            // Studio preview is the one loop that renders frames WITHOUT
-            // ticking (paused, no pending step) — `editor_api.frame`
-            // fires the boundary for those frames, gated so a ticked
-            // frame never fires twice.
             if (self.frame_boundary_fn) |frame_boundary_fn| {
                 frame_boundary_fn();
             }
@@ -255,8 +250,8 @@ pub fn Mixin(comptime Game: type) type {
                         self.emitHook(.{ .scene_before_load = .{ .name = name, .allocator = self.allocator } });
                         // Engine `Events` dual-emit (#578).
                         self.emitEngineEvent("engine__scene_loading", .{ .name = name });
-                        // Scene-source override resolution (Play mode /
-                        // editor_api) — same pattern as `setScene`.
+                        // Scene-source override resolution — same pattern
+                        // as `setScene`.
                         self.loading_scene_name = name;
                         // Hot-reload loader failure must NOT vanish (#697).
                         // `tick` returns void, so there's no caller to
