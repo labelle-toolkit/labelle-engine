@@ -1455,7 +1455,7 @@ pub fn GameConfigWithYAxis(
         /// feeding touch / mouse coords to `cam.screenToWorld` so the
         /// math lines up with the game's design coordinate system.
         ///
-        /// Backends without a design/physical distinction (raylib) get
+        /// Backends without a design/physical distinction get
         /// a passthrough — the input is returned unchanged.
         pub const screenToDesign = MiscMixin.screenToDesign;
 
@@ -1491,7 +1491,7 @@ pub fn GameConfigWithYAxis(
         //   physical — what `getMouseX/Y` and touch events report. This
         //              is the BACKEND's own space and it is not uniform:
         //              bgfx / wgpu deliver framebuffer pixels
-        //              (2x the window on Retina), raylib / SDL deliver
+        //              (2x the window on Retina), others deliver
         //              logical window points.
         //   design   — the project's declared `.width`/`.height` canvas,
         //              after the backend's aspect-fit / letterbox.
@@ -1606,7 +1606,7 @@ pub fn GameConfigWithYAxis(
         /// texture elsewhere (the "transport mirror") — same primitive as headless
         /// capture (labelle-bgfx#36). Opaque `u32` handles. Each forwards to the
         /// renderer's optional render-target op; a no-op / INVALID on renderers or
-        /// backends that don't declare it (bgfx today; raylib/… omit it).
+        /// backends that don't declare it (bgfx today; others omit it).
         pub const createRenderTarget = RenderTargetMixin.createRenderTarget;
         pub const beginRenderTarget = RenderTargetMixin.beginRenderTarget;
         pub const endRenderTarget = RenderTargetMixin.endRenderTarget;

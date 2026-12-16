@@ -62,7 +62,7 @@ The recommended way to use this engine is through the [labelle-cli](https://gith
 curl -fsSL https://labelle.games/install.sh | bash
 
 # Create a new project
-labelle init my-game --backend=raylib --ecs=zig_ecs
+labelle init my-game --backend=bgfx --ecs=zig_ecs
 
 # Build and run
 cd my-game && labelle run

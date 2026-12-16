@@ -268,7 +268,7 @@ pub fn Mixin(comptime Game: type) type {
         // ── Fullscreen ──
         //
         // The engine owns the *desired* fullscreen flag; the actual
-        // platform window call (raylib `ToggleFullscreen`, …) lives in the
+        // platform window call (the window backend's `setFullscreen`) lives in the
         // generated `main.zig` frame loop, which polls
         // `takeFullscreenRequest()` and forwards the value to
         // `window.setFullscreen`. Keeping the call out of the

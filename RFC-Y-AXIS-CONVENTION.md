@@ -322,7 +322,7 @@ explicit, default-compatible.
     The catch is that FP is **camera-based**, which is what promoted Q2 to
     load-bearing — its `.up` adoption hinges on the camera path, not the
     no-camera flip.
-  - **ricochet (raylib, no-camera / screen-space):** y-up via the engine
+  - **ricochet (no-camera / screen-space):** y-up via the engine
     default, no manual flip. It's the screen-space path #274 is about, but its
     aiming is **entity-to-entity** (`combat.aimAt`, convention-agnostic) with
     **no mouse→world picking**, so it never hits the #274 mismatch. Clean no-op.

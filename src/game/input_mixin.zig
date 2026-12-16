@@ -80,8 +80,8 @@ pub fn Mixin(comptime Game: type) type {
             return Input.isGamepadButtonPressed(id, @intCast(@backingInt(button)));
         }
 
-        /// Current value of `axis` on gamepad `id`. Sticks report -1..1,
-        /// triggers report -1 (released) to 1 (fully pressed) on raylib.
+        /// Current value of `axis` on gamepad `id`. Sticks report -1..1;
+        /// the trigger range is source-defined (typically 0..1).
         /// Returns 0 if the backend doesn't report gamepad axes.
         pub fn getGamepadAxisValue(_: *Game, id: u32, axis: GamepadAxis) f32 {
             return Input.getGamepadAxisValue(id, @intCast(@backingInt(axis)));

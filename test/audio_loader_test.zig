@@ -5,7 +5,7 @@
 //! vtable with an injected `AudioBackend` that records every call and
 //! returns a sentinel `SoundId`. No real WAV / OGG bytes here; the
 //! decode is mocked. Real-decoder coverage lives backend-side
-//! (e.g. raylib-audio) per the RFC migration plan.
+//! (each backend's audio adapter) per the RFC migration plan.
 //!
 //! Tests live in `test/*.zig` rather than as inline `test {}` blocks
 //! in `src/` per the engine's CLAUDE.md convention — `build.zig`'s

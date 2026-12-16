@@ -104,7 +104,7 @@ pub fn setRecording(on: ?bool) void {
 /// in the per-frame hot path.
 ///
 /// The env lookup goes through libc `getenv` when libc is linked (the
-/// case for every shipped desktop build — raylib pulls in libc). Without
+/// case for every shipped desktop build — the desktop backends pull in libc). Without
 /// libc there is no library-accessible environ block in Zig 0.16
 /// (`std.os.environ` was removed and the block is threaded through
 /// `main` only), so the profiler stays off rather than forcing an

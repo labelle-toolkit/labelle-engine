@@ -2,7 +2,7 @@
 //!
 //! The preview module's contract with a backend is exactly one operation:
 //! *"write the most-recently-rendered frame's pixels into this buffer"*.
-//! Every GPU API exposes that (raylib `rlReadScreenPixels`,
+//! Every GPU API exposes that (OpenGL `glReadPixels`,
 //! bgfx `readTexture`, wgpu buffer-copy-from-texture,
 //! null backend memcpy-from-framebuffer).
 //!

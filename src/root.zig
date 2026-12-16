@@ -524,23 +524,23 @@ pub const Events = struct {
     // Engine-hosted input events scanned in `Game.tick` through the
     // unified `InputInterface`. Flows handle them via
     // `OnEvent { name: "engine.key_pressed" }` etc. `key`/`button` are
-    // backend-compatible raylib codes (see `input_types.zig`).
+    // the engine's fixed key / mouse-button codes (see `input_types.zig`).
 
     /// Fired when a key transitioned to down THIS frame (down-edge).
-    /// `key` is the raylib-compatible `KeyboardKey` code.
+    /// `key` is the engine's `KeyboardKey` code.
     pub const key_pressed = struct {
         key: u32,
     };
 
     /// Fired when a key transitioned to up this frame (up-edge).
-    /// `key` is the raylib-compatible `KeyboardKey` code.
+    /// `key` is the engine's `KeyboardKey` code.
     pub const key_released = struct {
         key: u32,
     };
 
     /// Fired on a mouse-button down-edge, carrying the cursor position
     /// (screen coordinates, Y-down) at the moment of the press.
-    /// `button` is the raylib-compatible `MouseButton` code.
+    /// `button` is the engine's `MouseButton` code.
     pub const mouse_button_pressed = struct {
         button: u32,
         x: f32,
@@ -549,7 +549,7 @@ pub const Events = struct {
 
     /// Fired on a mouse-button up-edge, carrying the cursor position
     /// (screen coordinates, Y-down) at the moment of the release.
-    /// `button` is the raylib-compatible `MouseButton` code.
+    /// `button` is the engine's `MouseButton` code.
     pub const mouse_button_released = struct {
         button: u32,
         x: f32,
@@ -649,7 +649,7 @@ pub const Events = struct {
     };
 
     /// Fired when a previously-lost (or debouncing) player gets their
-    /// controller back — a same-`guid` replug, or the raylib resume
+    /// controller back — a same-`guid` replug, or the no-guid resume
     /// heuristic. `controller_id` is the (possibly new) backing controller.
     pub const player_controller_restored = struct {
         player: u32,

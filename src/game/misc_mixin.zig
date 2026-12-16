@@ -37,7 +37,7 @@ pub fn Mixin(comptime Game: type) type {
         /// feeding touch / mouse coords to `cam.screenToWorld` so the
         /// math lines up with the game's design coordinate system.
         ///
-        /// Backends without a design/physical distinction (raylib) get
+        /// Backends without a design/physical distinction get
         /// a passthrough — the input is returned unchanged.
         pub fn screenToDesign(self: *Game, px: f32, py: f32) RenderImpl.ScreenPoint {
             return self.renderer.screenToDesign(px, py);
@@ -68,7 +68,7 @@ pub fn Mixin(comptime Game: type) type {
         /// `getMouseX`/`getMouseY` report the backend's OWN space, which
         /// is *not* the same across backends: bgfx / wgpu deliver
         /// physical framebuffer pixels (2x the window on a Retina
-        /// display), while raylib / SDL deliver logical window points.
+        /// display), while others deliver logical window points.
         /// This accessor is the portable one — it runs the backend's own
         /// `screenToDesign` (a no-op passthrough on backends with no
         /// design/physical distinction), so it lands on the same pixel a

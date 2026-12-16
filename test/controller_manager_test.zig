@@ -4,7 +4,7 @@
 //! Two layers:
 //!   1. UNIT — drive `engine.ControllerManager` directly (no `Game`):
 //!      unassigned pool, assignment/query API, debounced-lost, guid resume,
-//!      raylib heuristic resume, opt-in policy helpers.
+//!      no-guid heuristic resume, opt-in policy helpers.
 //!   2. INTEGRATION — through `Game.tick`, with a `TestInput` backend that
 //!      injects `core.GamepadEvent`s (same pattern as
 //!      `input_events_test.zig`): the engine drains them, feeds the
@@ -265,11 +265,11 @@ test "a different-guid controller after a loss does NOT hijack the player; it po
     try testing.expect(m.isPlayerWaiting(0)); // still waiting
 }
 
-// ── raylib heuristic resume (no stable key) ───────────────────────────────
+// ── no-guid heuristic resume (no stable key) ──────────────────────────────
 
 test "with no guid, the next controller resumes the most-recently-vacated player" {
     var m = Manager.init(.{ .debounce_lost_seconds = 0.2 });
-    // Two players, neither with a guid (raylib).
+    // Two players, neither with a guid (e.g. iOS).
     m.onConnected(core.GamepadEvent.connected(0, "P0"));
     m.onConnected(core.GamepadEvent.connected(1, "P1"));
     _ = drain(&m);

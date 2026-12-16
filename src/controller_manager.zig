@@ -23,7 +23,7 @@
 //!     inside the window, the binding is treated as continuous — no
 //!     lost/restored churn, no pause-dialog flicker.
 //!   - **identity-based resume** — a replug rebinds to the *same* player
-//!     via `guid`. On backends with no stable key (raylib reports `null`),
+//!     via `guid`. On backends with no stable key (`guid` is `null`),
 //!     a documented heuristic kicks in: the next controller to appear
 //!     resumes the most-recently-vacated player (note the multi-pad
 //!     ambiguity — see `resumeVacated`).
@@ -86,7 +86,7 @@ pub const ManagerEvent = union(enum) {
     /// `Controller.advance` / raise a "reconnect Player N" prompt on this.
     player_controller_lost: struct { player: u32 },
     /// A previously-lost (or debouncing) player got their controller back
-    /// — same `guid` replug, or the raylib resume heuristic. Carries the
+    /// — same `guid` replug, or the no-guid resume heuristic. Carries the
     /// (possibly new) backing controller id.
     player_controller_restored: struct { player: u32, controller_id: u32 },
 };
@@ -155,7 +155,7 @@ pub fn ControllerManager(comptime max_controllers: usize, comptime max_players: 
             /// `debouncing`: a lost player no longer has a pending deadline.
             lost: bool = false,
             /// Clock time the controller vacated (disconnect). Drives the
-            /// raylib resume heuristic (most-recently-vacated wins).
+            /// no-guid resume heuristic (most-recently-vacated wins).
             vacated_at: f64 = 0,
             /// Identity snapshot captured at assign time, so a player whose
             /// controller is released (via `unassign`, or replaced) can
@@ -212,12 +212,12 @@ pub fn ControllerManager(comptime max_controllers: usize, comptime max_players: 
                 }
             }
 
-            // 2. raylib heuristic: no stable key anywhere. If some player is
+            // 2. No-guid heuristic: no stable key anywhere. If some player is
             //    waiting for a controller (debouncing or lost), the next
             //    controller to appear resumes the most-recently-vacated one.
             //    Multi-pad ambiguity: with two pads down, the first replug
             //    grabs the more-recently-vacated player — documented and
-            //    accepted (raylib gives us nothing better).
+            //    accepted (a source with no stable key gives us nothing better).
             if (ev.guid == null) {
                 if (self.mostRecentlyVacated()) |player| {
                     self.restoreBinding(player, ev.slot);
@@ -485,7 +485,7 @@ pub fn ControllerManager(comptime max_controllers: usize, comptime max_players: 
         }
 
         /// Most-recently-vacated active player still waiting for a
-        /// controller (debouncing or lost). Drives the raylib resume
+        /// controller (debouncing or lost). Drives the no-guid resume
         /// heuristic. `null` if no player is waiting.
         fn mostRecentlyVacated(self: *const Self) ?u32 {
             var best: ?u32 = null;

@@ -208,7 +208,7 @@ const InputGame = game_mod.GameConfig(
     InputGameEvents,
 );
 
-// raylib-compatible key/button codes (see src/input_types.zig).
+// Engine key/button codes (see src/input_types.zig).
 const KEY_SPACE: u32 = 32;
 const KEY_A: u32 = 65;
 const MOUSE_LEFT: u32 = 0;
