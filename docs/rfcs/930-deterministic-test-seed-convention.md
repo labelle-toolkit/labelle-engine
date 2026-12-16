@@ -310,12 +310,16 @@ Existing evidence is §2. Later work should, with `-j1`:
    `failed command:` line with `--seed=0x…`, that the verbatim command aborts
    with `EndOfStream`, and that removing `--listen=-` (or using
    `zig build test --seed 0x…`) replays it. Keep the throwaway test for step 6.
-4. **Literal uniqueness.** Run `rg -n 'const sweep_seed_' --glob '*.zig' test`
-   (include other source directories if they acquire eligible `test_files`).
+4. **Literal uniqueness.** Run `rg -n 'const sweep_seed_' --glob '*.zig' test animation/test`
+   (`build.zig` already lists `animation/test/` files in `test_files`; add
+   any other directory that acquires eligible `test_files`).
    Check that each value is nonzero, unique, and in a standard-runner test.
 5. **Rule 1 independence.** Existing tests pass under `--seed 0` and
-   `--seed 0x1234`, which confirms that a fixed-literal failure is reproduced
-   from its source literal regardless of run seed.
+   `--seed 0x1234`. Separately, add a throwaway fixed-literal test that
+   fails for its literal (e.g. asserts a value its `DefaultPrng` stream
+   does not produce), run it under both `--seed 0` and `--seed 0x1234`, and
+   confirm the same failure and output both times. Passing runs alone do
+   not show that a failure replays. Remove the throwaway test afterward.
 6. **Bare binary default.** Run a built test binary without `--seed=` or
    `--listen=-` and restore the seed print from step 1 and confirm it prints `0`. Remove it afterward.
 7. **Helper wiring.** If `test/support/seed.zig` is added, confirm it is not
