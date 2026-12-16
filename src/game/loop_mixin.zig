@@ -247,6 +247,10 @@ pub fn Mixin(comptime Game: type) type {
                         // announced ahead of the teardown on this path.
                         self.clearPendingSceneEvents();
                         self.unloadCurrentScene();
+                        // Undo the previous scene's camera seed (#965) before the new
+                        // scene's loader and `onLoad`, so slots they set up themselves
+                        // are not released by the seed that follows them.
+                        self.releaseCameraSeedClaims();
                         self.emitHook(.{ .scene_before_load = .{ .name = name, .allocator = self.allocator } });
                         // Engine `Events` dual-emit (#578).
                         self.emitEngineEvent("engine__scene_loading", .{ .name = name });

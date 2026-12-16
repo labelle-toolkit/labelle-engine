@@ -555,6 +555,11 @@ pub fn GameConfigWithYAxis(
             /// normalises an unresolved one to `null`). Owned by
             /// `allocator`; `null` = the world is the active scene's own.
             loaded_save_scene_name: ?[]const u8 = null,
+            /// What the camera seed applied to THIS world's camera manager
+            /// (labelle-engine#965). PER-WORLD, like the renderer it
+            /// describes, so `setActiveWorld` switches it too and a seed in
+            /// one world never releases another world's slots.
+            camera_seed: camera_mod.SeedRecord = .{},
             /// Per-entity decoded-map + draw-pass renderers (T2 Phase 2),
             /// keyed by THIS world's entity ids. Heap pointers so the gfx
             /// tilemap renderer's `*const TileMap` into the runtime stays
@@ -1060,12 +1065,6 @@ pub fn GameConfigWithYAxis(
         /// `setDriveParticles`. Gated on `scaled_dt != 0` in the tick, so a
         /// hard pause (`time_scale == 0`) freezes particles.
         drive_particles: bool = false,
-        /// What the last camera seed (`seedCameraFromComponent`) configured,
-        /// so a reseed releases only that (labelle-engine#965): bits 1–3 are
-        /// the secondary slots it claimed for tagged `Camera` entities, bit 0
-        /// is set when it gave slot 0 an authored screen viewport. Cameras the
-        /// game configured itself (e.g. `setupSplitScreen`) are never touched.
-        camera_seed_slots: u4 = 0,
         frame_number: u64 = 0,
         /// Current game state (e.g. "menu", "playing", "paused").
         /// Set via setState() or queueStateChange(). Default is "running".
@@ -1922,6 +1921,7 @@ pub fn GameConfigWithYAxis(
         /// `loadGameState`. Comptime no-op on renderers
         /// without a settable camera. See `game/camera_mixin.zig`.
         pub const seedCameraFromComponent = CameraMixin.seedCameraFromComponent;
+        pub const releaseCameraSeedClaims = CameraMixin.releaseCameraSeedClaims;
         /// MERGE a JSON patch into an entity's `Camera` component and re-seed.
         pub const applyCameraComponentJson = CameraMixin.applyCameraComponentJson;
         /// Insert a default `Camera` entity into the just-instantiated ROOT

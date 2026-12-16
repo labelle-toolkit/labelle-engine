@@ -48,6 +48,32 @@ pub const Viewport = struct {
     height: i32 = 0,
 };
 
+/// What the camera seed applied to ONE world's camera manager
+/// (labelle-engine#965), so the next release undoes only that. Kept per
+/// world (`Game.World.camera_seed`), next to the renderer it describes.
+/// A slot is released only while it still holds what the seed gave it:
+/// a slot the game reconfigured since (another tag, deactivated, another
+/// viewport) is the game's and is left alone.
+pub const SeedRecord = struct {
+    /// The tag the seed gave each secondary slot (index 1–3); length 0 = not
+    /// claimed. Index 0 is unused: slot 0 is never claimed, only seeded.
+    tag_buf: [4][tag_capacity]u8 = undefined,
+    tag_len: [4]u8 = .{ 0, 0, 0, 0 },
+    /// The viewport the seed applied to slot 0, if it applied one.
+    viewport0: ?Viewport = null,
+
+    pub fn claim(self: *SeedRecord, slot: u2, tag: []const u8) void {
+        const n = @min(tag.len, tag_capacity);
+        @memcpy(self.tag_buf[slot][0..n], tag[0..n]);
+        self.tag_len[slot] = @intCast(n);
+    }
+
+    pub fn claimedTag(self: *const SeedRecord, slot: u2) ?[]const u8 {
+        if (self.tag_len[slot] == 0) return null;
+        return self.tag_buf[slot][0..self.tag_len[slot]];
+    }
+};
+
 /// The `Camera` component — the AUTHORED / seed camera state. Reachable on a
 /// configured game as `Game.CameraComp`. The camera's world CENTER is its
 /// `Position` (xy); this component carries only what `Position` doesn't.
@@ -110,8 +136,8 @@ pub fn hasSettableCamera(comptime G: type) bool {
 
 /// True when game type `G`'s `CameraManagerType` is the TAGGED multi-camera
 /// manager (gfx ≥1.26) — i.e. it declares the full slot/tag seam the
-/// camera-bound-layers seeding drives (`resetSecondary` / `setTag` /
-/// `setActive` / `isActive` / `getCamera` / `findByTag`). Used to comptime-fold the new
+/// camera-bound-layers seeding drives (`setTag` / `setActive` /
+/// `isActive` / `getCamera` / `findByTag`). Used to comptime-fold the new
 /// multi-slot tagged seeding — and `getCameraByTag` — away on a renderer that
 /// has a settable camera but an OLD, non-tagged manager (e.g. a `struct{}`
 /// placeholder), which then falls back to the pre-PR single-camera seed rather
@@ -121,8 +147,7 @@ pub fn hasTaggedCameraManager(comptime G: type) bool {
     if (!@hasDecl(G, "CameraManagerType")) return false;
     const M = G.CameraManagerType;
     if (M == void) return false;
-    return @hasDecl(M, "resetSecondary") and
-        @hasDecl(M, "setTag") and
+    return @hasDecl(M, "setTag") and
         @hasDecl(M, "setActive") and
         @hasDecl(M, "isActive") and
         @hasDecl(M, "getCamera") and
