@@ -745,6 +745,63 @@ test "camera reseed: resetSecondary drops a removed secondary camera's slot" {
     try testing.expect(mgr.isActive(0)); // main slot survives
 }
 
+test "camera reseed: keeps split-screen set up in onLoad with zero Camera entities (#965)" {
+    var game = CameraTestGame.init(testing.allocator);
+    defer game.deinit();
+
+    const loader = struct {
+        fn load(_: *CameraTestGame) anyerror!void {}
+    }.load;
+    const hooks = struct {
+        fn onLoad(g: *CameraTestGame) void {
+            // Manual split-screen, as `setupSplitScreen(.vertical_split)`
+            // leaves it: slot 1 active and tagged "main".
+            const mgr = g.getCameraManager();
+            mgr.setActive(1, true);
+            mgr.setTag(1, "main");
+        }
+    };
+    game.registerScene("split", loader, .{ .onLoad = hooks.onLoad });
+    try game.setScene("split");
+
+    // The scene-load seed ran after onLoad and kept both panes.
+    const mgr = game.getCameraManager();
+    try testing.expect(mgr.isActive(0));
+    try testing.expect(mgr.isActive(1));
+    try testing.expect(mgr.cameras[1].hasTag("main"));
+
+    // So does every later reseed (hot reload, loadGameState, JSON patch).
+    game.seedCameraFromComponent();
+    try testing.expect(mgr.isActive(1));
+    try testing.expect(mgr.cameras[1].hasTag("main"));
+}
+
+test "camera reseed: a tagged Camera skips a slot the game activated itself (#965)" {
+    var game = CameraTestGame.init(testing.allocator);
+    defer game.deinit();
+
+    const mgr = game.getCameraManager();
+    mgr.setActive(1, true);
+    mgr.setTag(1, "main");
+
+    const mini_ent = game.createEntity();
+    game.setPosition(mini_ent, .{ .x = 900, .y = 700 });
+    game.addComponent(mini_ent, engine.Camera{ .zoom = 0.5, .tag = engine.camera_mod.makeTag("minimap") });
+    game.seedCameraFromComponent();
+
+    // The minimap took slot 2; the game's slot 1 is untouched.
+    try testing.expect(mgr.cameras[1].hasTag("main"));
+    try testing.expect(mgr.cameras[2].hasTag("minimap"));
+
+    // Removing the Camera releases only the seed's slot.
+    game.destroyEntity(mini_ent);
+    game.seedCameraFromComponent();
+    try testing.expect(mgr.isActive(1));
+    try testing.expect(mgr.cameras[1].hasTag("main"));
+    try testing.expect(!mgr.isActive(2));
+    try testing.expect(mgr.findByTag("minimap") == null);
+}
+
 test "camera zero-noop: no Camera entities leaves the slot-0 default camera untouched" {
     var game = CameraTestGame.init(testing.allocator);
     defer game.deinit();

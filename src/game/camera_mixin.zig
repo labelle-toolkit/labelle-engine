@@ -35,18 +35,24 @@ pub fn Mixin(comptime Game: type) type {
         var warned_overflow = false;
 
         /// Seed the gfx cameras from the authored `Camera` components
-        /// (camera-bound layers, labelle-engine#723/#724). Reset-then-seed:
+        /// (camera-bound layers, labelle-engine#723/#724). Release-then-seed:
         ///
-        ///   1. `resetSecondary()` deactivates + untags slots 1–3 so a
+        ///   1. Release what the PREVIOUS seed configured (`camera_seed_slots`):
+        ///      its secondary slots are deactivated + untagged, so a
         ///      removed/renamed secondary camera never leaves a live bound
-        ///      slot. Slot 0 (`"main"`) is untouched.
+        ///      slot, and an authored slot-0 viewport it applied is cleared.
+        ///      Slots the game configured itself through `getCameraManager()`
+        ///      (manual split-screen, secondary cameras) are kept: the seed
+        ///      runs after `onLoad`, on hot reload and after `loadGameState`,
+        ///      and must not wipe them (labelle-engine#965).
         ///   2. Iterate EVERY entity carrying `Position` + `Camera`, reading
         ///      its WORLD position (`getWorldPosition`) plus `Camera.zoom`:
         ///        * tag `"main"` → configure slot 0 via `getCamera()` (the
         ///          existing single-camera behavior) and tag it `"main"`. First
         ///          `"main"` wins; extras warn once.
-        ///        * any other tag → claim the next free secondary slot (1–3)
-        ///          via the camera manager. First camera per tag wins; extras
+        ///        * any other tag → claim the next free secondary slot (1–3,
+        ///          one the game has not activated itself) via the camera
+        ///          manager. First camera per tag wins; extras
         ///          and slot overflow past 3 warn once and are ignored.
         ///
         /// Zero Camera entities → nothing is seeded and slot 0's default camera
@@ -84,8 +90,19 @@ pub fn Mixin(comptime Game: type) type {
             }
 
             const mgr = self.getCameraManager();
-            // Clear stale secondary bindings before re-seeding (slot 0 kept).
-            mgr.resetSecondary();
+            // Release only the previous seed's own bindings (#965).
+            const previous = self.camera_seed_slots;
+            self.camera_seed_slots = 0;
+            {
+                var i: u3 = 1;
+                while (i < 4) : (i += 1) {
+                    const idx: u2 = @intCast(i);
+                    if (previous & (@as(u4, 1) << idx) == 0) continue;
+                    mgr.setActive(idx, false);
+                    mgr.getCamera(idx).clearTag();
+                }
+            }
+            if (previous & 1 != 0) seedCameraViewport(mgr.getCamera(0), null);
 
             var seen_main = false;
             // First-per-tag bookkeeping for the ≤ 3 secondary slots. Inline
@@ -121,7 +138,13 @@ pub fn Mixin(comptime Game: type) type {
                     const camera = mgr.getCamera(0);
                     camera.setPosition(wp.x, wp.y);
                     camera.setZoom(cam.zoom);
-                    seedCameraViewport(camera, cam.viewport);
+                    // An authored viewport is applied; without one, slot 0
+                    // keeps whatever the game gave it (a split-screen half),
+                    // the previous seed's own viewport having been released.
+                    if (cam.viewport != null) {
+                        seedCameraViewport(camera, cam.viewport);
+                        self.camera_seed_slots |= 1;
+                    }
                     mgr.setTag(0, "main");
                     continue;
                 }
@@ -139,12 +162,15 @@ pub fn Mixin(comptime Game: type) type {
                     continue;
                 }
 
+                // Skip slots the game activated itself (#965).
+                while (next_slot <= 3 and mgr.isActive(@intCast(next_slot))) next_slot += 1;
                 if (next_slot > 3) {
                     warnOnce(self, &warned_overflow, "more than 3 secondary cameras; tag '{s}' ignored", .{tag});
                     continue;
                 }
 
                 const slot: u2 = @intCast(next_slot);
+                self.camera_seed_slots |= @as(u4, 1) << slot;
                 mgr.setActive(slot, true);
                 mgr.setTag(slot, tag);
                 const scam = mgr.getCamera(slot);

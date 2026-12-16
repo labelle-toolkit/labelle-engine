@@ -1060,6 +1060,12 @@ pub fn GameConfigWithYAxis(
         /// `setDriveParticles`. Gated on `scaled_dt != 0` in the tick, so a
         /// hard pause (`time_scale == 0`) freezes particles.
         drive_particles: bool = false,
+        /// What the last camera seed (`seedCameraFromComponent`) configured,
+        /// so a reseed releases only that (labelle-engine#965): bits 1–3 are
+        /// the secondary slots it claimed for tagged `Camera` entities, bit 0
+        /// is set when it gave slot 0 an authored screen viewport. Cameras the
+        /// game configured itself (e.g. `setupSplitScreen`) are never touched.
+        camera_seed_slots: u4 = 0,
         frame_number: u64 = 0,
         /// Current game state (e.g. "menu", "playing", "paused").
         /// Set via setState() or queueStateChange(). Default is "running".
