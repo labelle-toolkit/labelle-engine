@@ -393,7 +393,30 @@ pub fn Mixin(comptime Game: type) type {
             // not run mid-render inside gfx's camera loop, nor redundantly
             // once per active camera. Any ghost that slipped through is still
             // skipped by `drawUnboundLayers`' `getComponent` guard.
+            if (!drawsWorldBackground(self, cam)) return;
             drawUnboundLayers(self, cam);
+        }
+
+        /// Whether `cam` draws the unbound tilemap background (#963). gfx
+        /// fires `on_before_layers` for EVERY active camera, including a
+        /// secondary one such as `sky_parallax` that only drives its own
+        /// bound layer. The background belongs to the default world stack,
+        /// so it follows the cameras carrying `"main"` (every pane of a
+        /// split screen). Mirrors gfx's world-layer fallback: when no active
+        /// camera carries `"main"` (the game retagged slot 0), slot 0 still
+        /// draws it. A camera without tags (older gfx, stubs) always draws.
+        fn drawsWorldBackground(self: *Game, cam: *const Game.CameraType) bool {
+            if (comptime !@hasDecl(Game.CameraType, "hasTag")) return true;
+            if (cam.hasTag("main")) return true;
+            const Mgr = @TypeOf(self.renderer.getCameraManager().*);
+            if (comptime !(@hasDecl(Mgr, "activeIterator") and @hasDecl(Mgr, "getCameraConst"))) return false;
+            const mgr = self.renderer.getCameraManager();
+            if (cam != mgr.getCameraConst(0)) return false;
+            var it = mgr.activeIterator();
+            while (it.next()) |c| {
+                if (c.hasTag("main")) return false;
+            }
+            return true;
         }
 
         /// Reap orphaned tilemap side-table runtimes (entities whose `Tilemap`
