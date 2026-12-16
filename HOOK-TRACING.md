@@ -132,7 +132,7 @@ otherwise look identical from the game's side.
 |---|---|
 | `emit` | `Game.emit` — buffered, infallible |
 | `try_emit` | `Game.tryEmit` — buffered, fallible (#856) |
-| `emit_sync` | `Game.emitSync` — immediate, bypasses the buffer *and* the script-contract inbox |
+| `emit_sync` | `Game.emitSync` — immediate, bypasses the buffer *and* every buffer reader |
 | `emit_hook` | `Game.emitHook` — the engine's closed `HookPayload` |
 | `drain` | delivery from inside `Game.dispatchEvents` |
 

@@ -543,7 +543,7 @@ If you are reading this because CI failed that way, the fix is in
 > buffered `engine__scene_before_reset` names the scene that was torn down
 > while `current_scene_name` already reports the incoming one.
 >
-> Note this applies to FLOWS too, not only language plugins.
+> Note this applies to FLOWS too, not only buffer readers.
 > labelle-assembler lowers an `OnEvent` flow to a `FlowEventHandler` in the
 > `GameHooks` receiver tuple (`flow_scanner.zig`), so a flow consumes
 > engine events through `MergeHooks` — at the drain for a buffered event.

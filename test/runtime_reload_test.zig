@@ -1,7 +1,7 @@
 //! Runtime hot-reload Game API: `loadAnimationDefSource` /
-//! `runtimeAnimDef` (named runtime animation defs, engine#672) and the
-//! early-push path of `reloadPrefabSource` (#691; the live-instance refresh
-//! itself is covered by `prefab_refresh_test.zig`).
+//! `runtimeAnimDef` (named runtime animation defs, engine#672) and
+//! `reloadPrefabSource` registry replace/insert/reject semantics (#691; the
+//! live-instance refresh itself is covered by `prefab_refresh_test.zig`).
 
 const std = @import("std");
 const testing = std.testing;
@@ -194,6 +194,91 @@ fn bootPrefabGame(game: *engine.Game) !void {
     try PrefabBridge.loadSceneFromSource(game,
         \\{ "children": [] }
     , "prefabs");
+}
+
+test "reloadPrefabSource: future spawns use the pushed source; existing instances keep the retired data" {
+    var game = engine.Game.init(testing.allocator);
+    defer game.deinit();
+    try bootPrefabGame(&game);
+
+    // A live instance spawned from v1 — a condenser overlay already in
+    // the world when the hot reload lands.
+    const before = game.spawnPrefab("condenser", .{ .x = 10, .y = 20 }).?;
+    {
+        const c = game.ecs_backend.getComponent(before, PipeOverlay).?;
+        try testing.expectEqualStrings("v1-overlay", c.text);
+        try testing.expectEqual(@as(f32, 6.0), c.fps);
+    }
+
+    // Push v2 from a TRANSIENT buffer (the caller frees it right after
+    // the call — the engine must have copied what it keeps).
+    const src = try testing.allocator.dupe(u8, CONDENSER_V2);
+    try game.reloadPrefabSource("condenser", src);
+    testing.allocator.free(src);
+
+    // Future spawn: the new definition.
+    const after = game.spawnPrefab("condenser", .{ .x = 30, .y = 40 }).?;
+    const c2 = game.ecs_backend.getComponent(after, PipeOverlay).?;
+    try testing.expectEqualStrings("v2-overlay", c2.text);
+    try testing.expectEqual(@as(f32, 24.0), c2.fps);
+
+    // Existing instance: untouched, and its string still reads the OLD
+    // tree byte-for-byte — the replaced generation was retired, not
+    // freed (the sim may be paused; nothing will re-resolve the slice).
+    const c1 = game.ecs_backend.getComponent(before, PipeOverlay).?;
+    try testing.expectEqualStrings("v1-overlay", c1.text);
+    try testing.expectEqual(@as(f32, 6.0), c1.fps);
+}
+
+test "reloadPrefabSource: malformed/invalid sources are rejected and the old definition stays live" {
+    var game = engine.Game.init(testing.allocator);
+    defer game.deinit();
+    try bootPrefabGame(&game);
+
+    // Half-saved file mid-edit: parse failure → error.
+    const garbage = "{ \"components\": { \"PipeOverlay\": ";
+    try testing.expectError(error.InvalidFormat, game.reloadPrefabSource("condenser", garbage));
+
+    // Parses, but a prefab must be a single entity OBJECT (an array top
+    // level is a scene-bundle shape) → error.
+    const bundle = "[ { \"components\": {} } ]";
+    try testing.expectError(error.InvalidFormat, game.reloadPrefabSource("condenser", bundle));
+
+    // RFC #560 §B2: a prefab REFERENCE root cannot also author
+    // children → error at push time (spawn would only fail later).
+    const b2 = "{ \"prefab\": \"other\", \"children\": [] }";
+    try testing.expectError(error.InvalidFormat, game.reloadPrefabSource("condenser", b2));
+
+    // After every rejection the registry still serves v1.
+    const e = game.spawnPrefab("condenser", .{ .x = 0, .y = 0 }).?;
+    const c = game.ecs_backend.getComponent(e, PipeOverlay).?;
+    try testing.expectEqualStrings("v1-overlay", c.text);
+    try testing.expectEqual(@as(f32, 6.0), c.fps);
+}
+
+test "reloadPrefabSource: inserts brand-new prefabs, keyed by the source's effective name" {
+    var game = engine.Game.init(testing.allocator);
+    defer game.deinit();
+    try bootPrefabGame(&game);
+
+    // A prefab file created while the game runs: no previous entry —
+    // the push INSERTS and the name becomes spawnable immediately.
+    const vent =
+        \\{ "components": { "PipeOverlay": { "text": "vent", "fps": 12.0 } } }
+    ;
+    try game.reloadPrefabSource("steam_vent", vent);
+    const e = game.spawnPrefab("steam_vent", .{ .x = 0, .y = 0 }).?;
+    try testing.expectEqualStrings("vent", game.ecs_backend.getComponent(e, PipeOverlay).?.text);
+
+    // Keying matches addEmbeddedPrefab/scanDir: an explicit `"name"`
+    // field outranks the pushed name (RFC #561 flat registry) — the
+    // entry registers under the EFFECTIVE name.
+    const named =
+        \\{ "name": "renamed_vent", "components": { "PipeOverlay": { "text": "renamed" } } }
+    ;
+    try game.reloadPrefabSource("whatever", named);
+    const r = game.spawnPrefab("renamed_vent", .{ .x = 0, .y = 0 }).?;
+    try testing.expectEqualStrings("renamed", game.ecs_backend.getComponent(r, PipeOverlay).?.text);
 }
 
 test "reloadPrefabSource: a push BEFORE any scene load creates the cache the boot then reuses" {

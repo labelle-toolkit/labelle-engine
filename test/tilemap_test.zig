@@ -10,7 +10,6 @@
 //!      `TileMapRendererWith(MockBackend)` recording draw calls, and
 //!      ordered strictly after the entity (sprite) render pass.
 //!   3. Save persists ONLY `asset_name`; load rehydrates the runtime.
-//!   4. The editor scene digest reports the tilemap entity.
 //!
 //! The renderer here is a hand-rolled mock satisfying `core.RenderInterface`
 //! that additionally exposes the gfx tilemap seam (`TileMapRendererType`

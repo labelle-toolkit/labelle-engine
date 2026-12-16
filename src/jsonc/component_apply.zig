@@ -257,16 +257,15 @@ pub fn ComponentApply(comptime GameType: type, comptime Components: type) type {
             return false;
         }
 
-        // ── Per-built-in apply fns (shared with the script contract) ──
+        // ── Per-built-in apply fns ──
         //
         // Each targets the ENGINE built-in type unconditionally; the
         // registry-precedence gates (`!Components.has("Tilemap")` etc.)
-        // stay at the call sites — `applyComponent` above and the
-        // contract's `builtin_comps` dispatch — so a project-registered
-        // component of the same name never reaches these. The `bool`
-        // return reports whether the deserialize applied: scenes ignore
-        // it, `labelle_component_set` maps `false` to `-1` (the entity
-        // is untouched on failure — the deserialize is all-or-nothing).
+        // stay at the call site — `applyComponent` above — so a
+        // project-registered component of the same name never reaches
+        // these. The `bool` return reports whether the deserialize
+        // applied (scenes ignore it; the entity is untouched on failure —
+        // the deserialize is all-or-nothing).
 
         /// `Sprite` → `addSprite`, so renderer entity-tracking fires.
         pub fn applySprite(game: *GameType, entity: Entity, value: Value) bool {
