@@ -185,6 +185,42 @@ test "#709 split-screen: UNBOUND background renders PER active camera, culled to
     try testing.expect(c1_min > 4000);
 }
 
+test "#963: a secondary (parallax) camera does not draw the unbound background" {
+    const G = InterleaveGame();
+    var game = G.init(testing.allocator);
+    defer game.deinit();
+
+    const big = try buildFullTmx(testing.allocator, 400, 50, &.{"ground"});
+    defer testing.allocator.free(big);
+    try game.addEmbeddedTilemapAsset("bg.tmx", big);
+    try game.addEmbeddedTilemapAsset("tiles.png", fake_png);
+
+    const e = game.createEntity();
+    game.setPosition(e, .{ .x = 0, .y = 0 });
+    game.addTilemap(e, .{ .asset_name = "bg.tmx" });
+
+    // Slot 0 is the main camera near the origin; slot 1 is an active
+    // `sky_parallax` camera far away. Only slot 0 may draw the background.
+    game.renderer.active_cameras = 2;
+    game.renderer.cameras[0] = .{ .x = 100, .y = 100, .view_w = 200, .view_h = 200 };
+    game.renderer.cameras[1] = .{ .x = 5000, .y = 100, .view_w = 200, .view_h = 200, .tag = "sky_parallax" };
+
+    MockBackend.initMock(testing.allocator);
+    defer MockBackend.deinitMock();
+    game.render();
+    const calls = MockBackend.getDrawCalls();
+
+    const first_terrain = sentinelIndex(calls, layerSentinel(.terrain)).?;
+    var c0_tiles: usize = 0;
+    var c1_tiles: usize = 0;
+    for (calls, 0..) |c, i| {
+        if (c.texture_id != tileset_handle) continue;
+        if (i < first_terrain) c0_tiles += 1 else c1_tiles += 1;
+    }
+    try testing.expect(c0_tiles > 0);
+    try testing.expectEqual(@as(usize, 0), c1_tiles);
+}
+
 test "#712 per-camera path: a removed Tilemap is reaped BEFORE render (no unloadTexture inside the hook)" {
     const G = InterleaveGame();
     var game = G.init(testing.allocator);

@@ -126,7 +126,13 @@ pub const MockCamera = struct {
     zoom: f32 = 1,
     view_w: f32 = 800,
     view_h: f32 = 600,
+    /// gfx's camera tag. Slot 0 carries `"main"` in gfx; the mock gives it
+    /// to every slot so split-screen tests keep their default world stack.
+    tag: []const u8 = "main",
 
+    pub fn hasTag(self: *const MockCamera, s: []const u8) bool {
+        return std.mem.eql(u8, self.tag, s);
+    }
     pub fn setPosition(self: *MockCamera, x: f32, y: f32) void {
         self.x = x;
         self.y = y;
