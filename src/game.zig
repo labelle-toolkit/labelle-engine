@@ -555,6 +555,11 @@ pub fn GameConfigWithYAxis(
             /// normalises an unresolved one to `null`). Owned by
             /// `allocator`; `null` = the world is the active scene's own.
             loaded_save_scene_name: ?[]const u8 = null,
+            /// What the camera seed applied to THIS world's camera manager
+            /// (labelle-engine#965). PER-WORLD, like the renderer it
+            /// describes, so `setActiveWorld` switches it too and a seed in
+            /// one world never releases another world's slots.
+            camera_seed: camera_mod.SeedRecord = .{},
             /// Per-entity decoded-map + draw-pass renderers (T2 Phase 2),
             /// keyed by THIS world's entity ids. Heap pointers so the gfx
             /// tilemap renderer's `*const TileMap` into the runtime stays
@@ -1916,6 +1921,7 @@ pub fn GameConfigWithYAxis(
         /// `loadGameState`. Comptime no-op on renderers
         /// without a settable camera. See `game/camera_mixin.zig`.
         pub const seedCameraFromComponent = CameraMixin.seedCameraFromComponent;
+        pub const releaseCameraSeedClaims = CameraMixin.releaseCameraSeedClaims;
         /// MERGE a JSON patch into an entity's `Camera` component and re-seed.
         pub const applyCameraComponentJson = CameraMixin.applyCameraComponentJson;
         /// Insert a default `Camera` entity into the just-instantiated ROOT

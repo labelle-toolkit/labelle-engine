@@ -44,6 +44,8 @@ const CamCamera = struct {
     x: f32 = 0,
     y: f32 = 0,
     zoom: f32 = 1,
+    // Split-screen rect, mirroring gfx `CameraWith.screen_viewport`.
+    screen_viewport: ?struct { x: i32, y: i32, width: i32, height: i32 } = null,
     // Inline tag buffer, mirroring gfx `CameraWith.tag_buf` (#723/#724).
     tag_buf: [16:0]u8 = @splat(0),
     tag_len: u8 = 0,
@@ -724,7 +726,7 @@ test "camera multi-seed: main → slot 0; secondary tags claim slots 1..3 (reset
     try testing.expect(!mgr.isActive(3));
 }
 
-test "camera reseed: resetSecondary drops a removed secondary camera's slot" {
+test "camera reseed: a removed secondary camera releases its slot" {
     var game = CameraTestGame.init(testing.allocator);
     defer game.deinit();
 
@@ -743,6 +745,216 @@ test "camera reseed: resetSecondary drops a removed secondary camera's slot" {
     try testing.expect(mgr.findByTag("sky") == null);
     try testing.expect(!mgr.isActive(1));
     try testing.expect(mgr.isActive(0)); // main slot survives
+}
+
+test "camera reseed: keeps split-screen set up in onLoad with zero Camera entities (#965)" {
+    var game = CameraTestGame.init(testing.allocator);
+    defer game.deinit();
+
+    const loader = struct {
+        fn load(_: *CameraTestGame) anyerror!void {}
+    }.load;
+    const hooks = struct {
+        fn onLoad(g: *CameraTestGame) void {
+            // Manual split-screen, as `setupSplitScreen(.vertical_split)`
+            // leaves it: slot 1 active and tagged "main".
+            const mgr = g.getCameraManager();
+            mgr.setActive(1, true);
+            mgr.setTag(1, "main");
+        }
+    };
+    game.registerScene("split", loader, .{ .onLoad = hooks.onLoad });
+    try game.setScene("split");
+
+    // The scene-load seed ran after onLoad and kept both panes.
+    const mgr = game.getCameraManager();
+    try testing.expect(mgr.isActive(0));
+    try testing.expect(mgr.isActive(1));
+    try testing.expect(mgr.cameras[1].hasTag("main"));
+
+    // So does every later reseed (hot reload, loadGameState, JSON patch).
+    game.seedCameraFromComponent();
+    try testing.expect(mgr.isActive(1));
+    try testing.expect(mgr.cameras[1].hasTag("main"));
+}
+
+test "camera reseed: a tagged Camera skips a slot the game activated itself (#965)" {
+    var game = CameraTestGame.init(testing.allocator);
+    defer game.deinit();
+
+    const mgr = game.getCameraManager();
+    mgr.setActive(1, true);
+    mgr.setTag(1, "main");
+
+    const mini_ent = game.createEntity();
+    game.setPosition(mini_ent, .{ .x = 900, .y = 700 });
+    game.addComponent(mini_ent, engine.Camera{ .zoom = 0.5, .tag = engine.camera_mod.makeTag("minimap") });
+    game.seedCameraFromComponent();
+
+    // The minimap took slot 2; the game's slot 1 is untouched.
+    try testing.expect(mgr.cameras[1].hasTag("main"));
+    try testing.expect(mgr.cameras[2].hasTag("minimap"));
+
+    // Removing the Camera releases only the seed's slot.
+    game.destroyEntity(mini_ent);
+    game.seedCameraFromComponent();
+    try testing.expect(mgr.isActive(1));
+    try testing.expect(mgr.cameras[1].hasTag("main"));
+    try testing.expect(!mgr.isActive(2));
+    try testing.expect(mgr.findByTag("minimap") == null);
+}
+
+test "camera reseed: scene A's seeded slot does not take down scene B's manual split (#965)" {
+    var game = CameraTestGame.init(testing.allocator);
+    defer game.deinit();
+
+    const scene_a = struct {
+        fn load(g: *CameraTestGame) anyerror!void {
+            const e = g.createEntity();
+            g.setPosition(e, .{ .x = 10, .y = 10 });
+            g.addComponent(e, engine.Camera{ .tag = engine.camera_mod.makeTag("sky") });
+            g.trackSceneEntity(e);
+        }
+    }.load;
+    const scene_b = struct {
+        fn load(_: *CameraTestGame) anyerror!void {}
+    }.load;
+    const hooks_b = struct {
+        // As gfx `setupSplitScreen(.vertical_split)` does: activate slot 1
+        // and tag it "main" only if it carries no tag.
+        fn onLoad(g: *CameraTestGame) void {
+            const mgr = g.getCameraManager();
+            mgr.setActive(1, true);
+            if (mgr.cameras[1].tag_len == 0) mgr.setTag(1, "main");
+        }
+    };
+    game.registerScene("a", scene_a, .{});
+    game.registerScene("b", scene_b, .{ .onLoad = hooks_b.onLoad });
+
+    try game.setScene("a");
+    const mgr = game.getCameraManager();
+    try testing.expect(mgr.cameras[1].hasTag("sky"));
+
+    // B's split is set up after A's seed was undone, so its pane is the
+    // game's and B's own seed keeps it.
+    try game.setScene("b");
+    try testing.expect(mgr.isActive(1));
+    try testing.expect(mgr.cameras[1].hasTag("main"));
+}
+
+test "camera reseed: a Camera with an empty tag still releases its slot (#965)" {
+    var game = CameraTestGame.init(testing.allocator);
+    defer game.deinit();
+
+    const ent = game.createEntity();
+    game.setPosition(ent, .{ .x = 1, .y = 2 });
+    var cam = engine.Camera{};
+    cam.setTagSlice("");
+    game.addComponent(ent, cam);
+    game.seedCameraFromComponent();
+    game.seedCameraFromComponent();
+    const mgr = game.getCameraManager();
+    try testing.expect(mgr.isActive(1));
+    try testing.expect(!mgr.isActive(2));
+
+    game.destroyEntity(ent);
+    game.seedCameraFromComponent();
+    try testing.expect(!mgr.isActive(1));
+    try testing.expect(!mgr.isActive(2));
+}
+
+test "camera patch: a null viewport on an ignored duplicate main keeps the winner's viewport (#965)" {
+    var game = CameraTestGame.init(testing.allocator);
+    defer game.deinit();
+    const cam0 = &game.getCameraManager().cameras[0];
+
+    const first = game.createEntity();
+    game.setPosition(first, .{ .x = 0, .y = 0 });
+    game.addComponent(first, engine.Camera{ .viewport = .{ .x = 0, .y = 0, .width = 320, .height = 240 } });
+    const dup = game.createEntity();
+    game.setPosition(dup, .{ .x = 0, .y = 0 });
+    game.addComponent(dup, engine.Camera{});
+    game.seedCameraFromComponent();
+    try testing.expectEqual(@as(i32, 320), cam0.screen_viewport.?.width);
+
+    try game.applyCameraComponentJson(dup, "{\"viewport\": null}");
+    try testing.expect(cam0.screen_viewport != null);
+    try testing.expectEqual(@as(i32, 320), cam0.screen_viewport.?.width);
+}
+
+test "camera reseed: a seeded slot the game reconfigured is kept (#965)" {
+    var game = CameraTestGame.init(testing.allocator);
+    defer game.deinit();
+
+    const sky_ent = game.createEntity();
+    game.setPosition(sky_ent, .{ .x = 100, .y = 50 });
+    game.addComponent(sky_ent, engine.Camera{ .tag = engine.camera_mod.makeTag("sky") });
+    game.seedCameraFromComponent();
+    const mgr = game.getCameraManager();
+    try testing.expect(mgr.cameras[1].hasTag("sky"));
+
+    // The game takes slot 1 over, then the Camera entity goes away.
+    mgr.setTag(1, "radar");
+    game.destroyEntity(sky_ent);
+    game.seedCameraFromComponent();
+    try testing.expect(mgr.isActive(1));
+    try testing.expect(mgr.cameras[1].hasTag("radar"));
+}
+
+test "camera reseed: seed claims are per world (#965)" {
+    var game = CameraTestGame.init(testing.allocator);
+    defer game.deinit();
+
+    try game.createWorld("a");
+    try game.createWorld("b");
+    try game.setActiveWorld("a");
+    const sky_ent = game.createEntity();
+    game.setPosition(sky_ent, .{ .x = 100, .y = 50 });
+    game.addComponent(sky_ent, engine.Camera{ .tag = engine.camera_mod.makeTag("sky") });
+    game.seedCameraFromComponent();
+    try testing.expect(game.getCameraManager().cameras[1].hasTag("sky"));
+
+    // World B: a manual pane in slot 1 and no Camera entities. Its seed
+    // has no claim of A's to release.
+    try game.setActiveWorld("b");
+    const mgr_b = game.getCameraManager();
+    mgr_b.setActive(1, true);
+    mgr_b.setTag(1, "sky");
+    game.seedCameraFromComponent();
+    try testing.expect(mgr_b.isActive(1));
+
+    // Back in A, A's own claim is still known: removing the Camera frees it.
+    try game.setActiveWorld("a");
+    game.destroyEntity(sky_ent);
+    game.seedCameraFromComponent();
+    try testing.expect(!game.getCameraManager().isActive(1));
+}
+
+test "camera reseed: slot-0 viewport is released only when the seed set it (#965)" {
+    var game = CameraTestGame.init(testing.allocator);
+    defer game.deinit();
+    const cam0 = &game.getCameraManager().cameras[0];
+
+    // A game-set viewport survives a seed whose main Camera authors none.
+    const main_ent = game.createEntity();
+    game.setPosition(main_ent, .{ .x = 0, .y = 0 });
+    game.addComponent(main_ent, engine.Camera{});
+    cam0.screen_viewport = .{ .x = 0, .y = 0, .width = 400, .height = 600 };
+    game.seedCameraFromComponent();
+    try testing.expect(cam0.screen_viewport != null);
+    try testing.expectEqual(@as(i32, 400), cam0.screen_viewport.?.width);
+
+    // An authored viewport is applied, then released once it is gone.
+    try game.applyCameraComponentJson(main_ent, "{\"viewport\": {\"x\": 1, \"y\": 2, \"width\": 30, \"height\": 40}}");
+    try testing.expectEqual(@as(i32, 30), cam0.screen_viewport.?.width);
+    game.getComponent(main_ent, engine.Camera).?.viewport = null;
+    game.seedCameraFromComponent();
+    try testing.expect(cam0.screen_viewport == null);
+
+    // An explicit `"viewport": null` patch clears even a game-set viewport.
+    cam0.screen_viewport = .{ .x = 0, .y = 0, .width = 400, .height = 600 };
+    try game.applyCameraComponentJson(main_ent, "{\"viewport\": null}");
+    try testing.expect(cam0.screen_viewport == null);
 }
 
 test "camera zero-noop: no Camera entities leaves the slot-0 default camera untouched" {

@@ -35,18 +35,25 @@ pub fn Mixin(comptime Game: type) type {
         var warned_overflow = false;
 
         /// Seed the gfx cameras from the authored `Camera` components
-        /// (camera-bound layers, labelle-engine#723/#724). Reset-then-seed:
+        /// (camera-bound layers, labelle-engine#723/#724). Release-then-seed:
         ///
-        ///   1. `resetSecondary()` deactivates + untags slots 1–3 so a
-        ///      removed/renamed secondary camera never leaves a live bound
-        ///      slot. Slot 0 (`"main"`) is untouched.
+        ///   1. `releaseCameraSeedClaims()`: undo what the PREVIOUS seed in
+        ///      this world applied (`World.camera_seed`), so a removed/renamed
+        ///      secondary camera never leaves a live bound slot. Slots the
+        ///      game configured itself through `getCameraManager()` (manual
+        ///      split-screen, secondary cameras) are kept: the seed runs after
+        ///      `onLoad`, on hot reload and after `loadGameState`, and must not
+        ///      wipe them (labelle-engine#965). A scene change releases the
+        ///      claims earlier, before the new scene's loader, so its `onLoad`
+        ///      starts from slots the old scene's seed no longer holds.
         ///   2. Iterate EVERY entity carrying `Position` + `Camera`, reading
         ///      its WORLD position (`getWorldPosition`) plus `Camera.zoom`:
         ///        * tag `"main"` → configure slot 0 via `getCamera()` (the
         ///          existing single-camera behavior) and tag it `"main"`. First
         ///          `"main"` wins; extras warn once.
-        ///        * any other tag → claim the next free secondary slot (1–3)
-        ///          via the camera manager. First camera per tag wins; extras
+        ///        * any other tag → claim the next free secondary slot (1–3,
+        ///          one the game has not activated itself) via the camera
+        ///          manager. First camera per tag wins; extras
         ///          and slot overflow past 3 warn once and are ignored.
         ///
         /// Zero Camera entities → nothing is seeded and slot 0's default camera
@@ -84,8 +91,8 @@ pub fn Mixin(comptime Game: type) type {
             }
 
             const mgr = self.getCameraManager();
-            // Clear stale secondary bindings before re-seeding (slot 0 kept).
-            mgr.resetSecondary();
+            releaseCameraSeedClaims(self);
+            const record = &self.active_world.camera_seed;
 
             var seen_main = false;
             // First-per-tag bookkeeping for the ≤ 3 secondary slots. Inline
@@ -121,7 +128,13 @@ pub fn Mixin(comptime Game: type) type {
                     const camera = mgr.getCamera(0);
                     camera.setPosition(wp.x, wp.y);
                     camera.setZoom(cam.zoom);
-                    seedCameraViewport(camera, cam.viewport);
+                    // An authored viewport is applied; without one, slot 0
+                    // keeps whatever the game gave it (a split-screen half),
+                    // the previous seed's own viewport having been released.
+                    if (cam.viewport != null) {
+                        seedCameraViewport(camera, cam.viewport);
+                        record.viewport0 = cam.viewport;
+                    }
                     mgr.setTag(0, "main");
                     continue;
                 }
@@ -139,12 +152,15 @@ pub fn Mixin(comptime Game: type) type {
                     continue;
                 }
 
+                // Skip slots the game activated itself (#965).
+                while (next_slot <= 3 and mgr.isActive(@intCast(next_slot))) next_slot += 1;
                 if (next_slot > 3) {
                     warnOnce(self, &warned_overflow, "more than 3 secondary cameras; tag '{s}' ignored", .{tag});
                     continue;
                 }
 
                 const slot: u2 = @intCast(next_slot);
+                record.claim(slot, tag);
                 mgr.setActive(slot, true);
                 mgr.setTag(slot, tag);
                 const scam = mgr.getCamera(slot);
@@ -160,6 +176,45 @@ pub fn Mixin(comptime Game: type) type {
                 }
                 next_slot += 1;
             }
+        }
+
+        /// Undo what the last camera seed applied to the ACTIVE world's camera
+        /// manager (labelle-engine#965), as recorded in `World.camera_seed`:
+        /// a claimed secondary slot is deactivated and untagged, and a slot-0
+        /// viewport the seed applied is cleared to fullscreen. Each only while
+        /// the slot still holds what the seed gave it (same tag; same
+        /// viewport): a slot the game reconfigured since is the game's. The
+        /// record is emptied either way. Called by the seed itself and by a
+        /// scene change before the new scene's loader. A comptime no-op where
+        /// the seed is.
+        pub fn releaseCameraSeedClaims(self: *Game) void {
+            if (comptime !camera_mod.hasSettableCamera(Game)) return;
+            if (comptime !Game.camera_is_builtin) return;
+            if (comptime !camera_mod.hasTaggedCameraManager(Game)) return;
+
+            const mgr = self.getCameraManager();
+            const record = &self.active_world.camera_seed;
+            var i: u3 = 1;
+            while (i < 4) : (i += 1) {
+                const idx: u2 = @intCast(i);
+                const tag = record.claimedTag(idx) orelse continue;
+                if (mgr.isActive(idx) and mgr.getCamera(idx).hasTag(tag)) {
+                    mgr.setActive(idx, false);
+                    mgr.getCamera(idx).clearTag();
+                }
+            }
+            if (record.viewport0) |vp| {
+                if (viewportIs(mgr.getCamera(0), vp)) seedCameraViewport(mgr.getCamera(0), null);
+            }
+            record.* = .{};
+        }
+
+        /// Whether a renderer camera's screen viewport is exactly `vp`. False
+        /// on a camera type without a `screen_viewport` field.
+        fn viewportIs(camera: anytype, vp: camera_mod.Viewport) bool {
+            if (comptime !@hasField(@typeInfo(@TypeOf(camera)).pointer.child, "screen_viewport")) return false;
+            const cur = camera.screen_viewport orelse return false;
+            return cur.x == vp.x and cur.y == vp.y and cur.width == vp.width and cur.height == vp.height;
         }
 
         /// Seed a live renderer camera's screen-space viewport from the
@@ -259,8 +314,12 @@ pub fn Mixin(comptime Game: type) type {
             // from an absent key (→ leave the viewport untouched). A present
             // but wrong-shaped `viewport` (or sub-field) is a validation
             // failure, same as `zoom`.
+            var clear_viewport = false;
             if (obj.get("viewport")) |vp_val| switch (vp_val) {
-                .null_value => comp.viewport = null,
+                .null_value => {
+                    comp.viewport = null;
+                    clear_viewport = true;
+                },
                 .object => |vp| {
                     // Merge sub-fields into the existing (or default) viewport
                     // so a partial viewport patch is also additive.
@@ -286,6 +345,16 @@ pub fn Mixin(comptime Game: type) type {
 
             self.setComponent(ent, comp);
             seedCameraFromComponent(self);
+            // An explicit `"viewport": null` on the main camera clears slot
+            // 0 back to fullscreen, even a viewport the game set itself: the
+            // seed alone keeps a game-set viewport when none is authored.
+            // Not when the main camera that won the seed authored a viewport
+            // (a patched duplicate `"main"` is ignored by the seed).
+            if (comptime camera_mod.hasSettableCamera(Game) and Game.camera_is_builtin and camera_mod.hasTaggedCameraManager(Game)) {
+                if (clear_viewport and std.mem.eql(u8, comp.tagSlice(), "main") and self.active_world.camera_seed.viewport0 == null) {
+                    seedCameraViewport(self.getCameraManager().getCamera(0), null);
+                }
+            }
         }
 
         /// A viewport sub-field: must be a JSON integer in `i32` range. A
