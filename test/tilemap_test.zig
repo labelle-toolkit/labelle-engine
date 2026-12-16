@@ -729,3 +729,130 @@ test "F4: generic removeComponent leaves no drawing ghost (render reaps it)" {
     try testing.expect(game.tilemapRuntime(e) == null);
     try testing.expectEqual(@as(usize, 0), game.renderer.textures.count());
 }
+
+// ── Per-world side table (#704) ─────────────────────────────────────────
+
+/// Count the tile draws (everything but the sprite sentinel) recorded by
+/// the mock backend.
+fn tileDrawCount() usize {
+    var n: usize = 0;
+    for (MockBackend.getDrawCalls()) |c| {
+        if (c.texture_id != sprite_sentinel_id) n += 1;
+    }
+    return n;
+}
+
+test "#704: a shelved world's tilemap runtime survives a swap and draws again on return" {
+    const G = TilemapGame();
+    var game = G.init(testing.allocator);
+    defer game.deinit();
+    try registerFixture(&game);
+
+    try game.createWorld("a");
+    try game.createWorld("b");
+    try game.setActiveWorld("a");
+
+    const e = game.createEntity();
+    game.setPosition(e, .{ .x = 0, .y = 0 });
+    game.addTilemap(e, .{ .asset_name = "level.tmx" });
+    try testing.expect(game.tilemapRuntime(e) != null);
+
+    // Swap to `b`. Its ECS has no Tilemap at `e`'s id (it may not even have
+    // that entity), which a Game-global table would have treated as a ghost
+    // and reaped on the next render — destructing `a`'s runtime.
+    try game.setActiveWorld("b");
+    try testing.expectEqual(@as(usize, 0), game.active_world.tilemaps.count());
+    {
+        MockBackend.initMock(testing.allocator);
+        defer MockBackend.deinitMock();
+        game.render();
+        // `a`'s map is not drawn into `b`.
+        try testing.expectEqual(@as(usize, 0), tileDrawCount());
+    }
+    // `a`'s runtime is untouched, parked in the shelved world, its tileset
+    // texture still alive in `a`'s own renderer.
+    const shelved = game.getWorld("a").?;
+    try testing.expectEqual(@as(usize, 1), shelved.tilemaps.count());
+    try testing.expect(shelved.tilemaps.get(e) != null);
+    try testing.expectEqual(@as(usize, 1), shelved.renderer.textures.count());
+
+    // Switch back: the runtime is there and the map draws again.
+    try game.setActiveWorld("a");
+    try testing.expect(game.tilemapRuntime(e) != null);
+    {
+        MockBackend.initMock(testing.allocator);
+        defer MockBackend.deinitMock();
+        game.render();
+        try testing.expectEqual(@as(usize, 6), tileDrawCount());
+    }
+}
+
+test "#704: tilemaps added in one world are invisible to another world's accessors" {
+    const G = TilemapGame();
+    var game = G.init(testing.allocator);
+    defer game.deinit();
+    try registerFixture(&game);
+
+    try game.createWorld("a");
+    try game.createWorld("b");
+    try game.setActiveWorld("a");
+    const ea = game.createEntity();
+    game.addTilemap(ea, .{ .asset_name = "level.tmx" });
+
+    try game.setActiveWorld("b");
+    const eb = game.createEntity();
+    game.addTilemap(eb, .{ .asset_name = "level.tmx" });
+
+    // Each world owns exactly its own runtime.
+    try testing.expectEqual(@as(usize, 1), game.active_world.tilemaps.count());
+    try testing.expectEqual(@as(usize, 1), game.getWorld("a").?.tilemaps.count());
+    // An ECS reset in `b` (scene swap / load) frees only `b`'s runtimes.
+    game.resetEcsBackend();
+    try testing.expectEqual(@as(usize, 0), game.active_world.tilemaps.count());
+    try testing.expectEqual(@as(usize, 1), game.getWorld("a").?.tilemaps.count());
+}
+
+test "#704: destroyWorld frees the destroyed world's tilemap runtimes" {
+    const G = TilemapGame();
+    var game = G.init(testing.allocator);
+    defer game.deinit();
+    try registerFixture(&game);
+
+    // A tilemap in the initial UNNAMED world: `setActiveWorld` drops that
+    // world outright, which must free its runtime too (the testing
+    // allocator fails the test on any leak).
+    game.addTilemap(game.createEntity(), .{ .asset_name = "level.tmx" });
+
+    try game.createWorld("a");
+    try game.createWorld("b");
+    try game.setActiveWorld("a");
+    game.addTilemap(game.createEntity(), .{ .asset_name = "level.tmx" });
+    game.addTilemap(game.createEntity(), .{ .asset_name = "level.tmx" });
+    try testing.expectEqual(@as(usize, 2), game.active_world.tilemaps.count());
+
+    try game.setActiveWorld("b");
+    try testing.expectEqual(@as(usize, 2), game.getWorld("a").?.tilemaps.count());
+    game.destroyWorld("a");
+    try testing.expect(game.getWorld("a") == null);
+    // `b` is unaffected and still renders (nothing to draw, no crash).
+    MockBackend.initMock(testing.allocator);
+    defer MockBackend.deinitMock();
+    game.render();
+    try testing.expectEqual(@as(usize, 0), tileDrawCount());
+}
+
+test "#704: Game.deinit frees shelved worlds' tilemap runtimes" {
+    const G = TilemapGame();
+    var game = G.init(testing.allocator);
+    defer game.deinit();
+    try registerFixture(&game);
+
+    try game.createWorld("a");
+    try game.createWorld("b");
+    try game.setActiveWorld("a");
+    game.addTilemap(game.createEntity(), .{ .asset_name = "level.tmx" });
+    try game.setActiveWorld("b");
+    // `a` is shelved with a live runtime; the deferred `deinit` must free
+    // it (leak-checked by the testing allocator).
+    try testing.expectEqual(@as(usize, 1), game.getWorld("a").?.tilemaps.count());
+}

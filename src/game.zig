@@ -555,6 +555,22 @@ pub fn GameConfigWithYAxis(
             /// normalises an unresolved one to `null`). Owned by
             /// `allocator`; `null` = the world is the active scene's own.
             loaded_save_scene_name: ?[]const u8 = null,
+            /// Per-entity decoded-map + draw-pass renderers (T2 Phase 2),
+            /// keyed by THIS world's entity ids. Heap pointers so the gfx
+            /// tilemap renderer's `*const TileMap` into the runtime stays
+            /// stable. `void` on renderers without the tilemap seam.
+            ///
+            /// PER-WORLD, not per-Game (#704): each runtime uploads its
+            /// tileset textures through — and keeps a pointer to — this
+            /// world's `renderer`, and its key is an id in this world's
+            /// `ecs_backend`. A Game-global table could not tell a shelved
+            /// world's entry from a ghost, so the render-time reap would
+            /// destruct a shelved world's runtime on every swap. Living
+            /// here, the table travels with `setActiveWorld` and is torn
+            /// down with the world (`deinit`, so `destroyWorld`, the
+            /// unnamed-world drop in `setActiveWorld` and `Game.deinit`
+            /// all free it).
+            tilemaps: if (tilemap_supported) std.AutoHashMap(Entity, *TilemapRuntimeType) else void,
             /// Retained so `deinit` can free heap-owning components (the
             /// `ChildrenComponent` ArrayLists) before the ECS is torn down —
             /// the backend drops components by value with no destructor.
@@ -566,8 +582,25 @@ pub fn GameConfigWithYAxis(
                     .renderer = RenderImpl.init(allocator),
                     .sprite_cache = atlas_mod.SpriteCache.init(allocator),
                     .nested_entity_arena = std.heap.ArenaAllocator.init(allocator),
+                    .tilemaps = if (tilemap_supported)
+                        std.AutoHashMap(Entity, *TilemapRuntimeType).init(allocator)
+                    else {},
                     .allocator = allocator,
                 };
+            }
+
+            /// Free every tilemap runtime in this world, keeping the
+            /// (empty) table usable. Each runtime unloads the tileset
+            /// textures it uploaded through this world's `renderer`, so
+            /// the renderer must still be alive.
+            pub fn clearTilemaps(self: *World) void {
+                if (comptime !tilemap_supported) return;
+                var it = self.tilemaps.valueIterator();
+                while (it.next()) |rt| {
+                    rt.*.deinit();
+                    self.allocator.destroy(rt.*);
+                }
+                self.tilemaps.clearRetainingCapacity();
             }
 
             /// Replace this world's scene provenance (engine#896), taking
@@ -623,6 +656,12 @@ pub fn GameConfigWithYAxis(
                     while (v.next()) |e| {
                         if (self.ecs_backend.getComponent(e, Children)) |cc| cc.deinit(self.allocator);
                     }
+                }
+                // Tilemap runtimes (#704) — BEFORE the renderer goes:
+                // each one unloads its tileset textures through it (F1).
+                if (comptime tilemap_supported) {
+                    self.clearTilemaps();
+                    self.tilemaps.deinit();
                 }
                 self.nested_entity_arena.deinit();
                 self.sprite_cache.deinit();
@@ -752,27 +791,12 @@ pub fn GameConfigWithYAxis(
         /// borrows, never freed by the map. The assembler emits registration
         /// calls in `init()` (Phase 4); see `addEmbeddedTilemapAsset`.
         embedded_tilemap_sources: std.StringHashMap([]const u8),
-        /// Per-entity decoded-map + draw-pass renderers (T2 Phase 2). Heap
-        /// pointers so the gfx tilemap renderer's `*const TileMap` into the
-        /// runtime stays stable. `void` on renderers without the tilemap
-        /// seam. Owned here; freed in `deinitTilemaps` / `releaseTilemap`.
-        ///
-        /// **Single-world scope (T2 limitation, F2 / #704).** This table is
-        /// keyed on the Game and is NOT swapped with `active_world`, so its
-        /// entity ids belong to whichever world was active when
-        /// `addTilemap` ran. `resetEcsBackend` (scene swap / `loadGameState`)
-        /// clears it via `clearTilemaps`, so the common single-world path is
-        /// safe. A raw world *swap* (multiple live worlds) could leave a
-        /// shelved world's ids here; `renderTilemaps` guards against drawing
-        /// them by reaping any id that isn't `Tilemap`-bearing in the
-        /// CURRENTLY active ECS. Proper per-world scoping (own the table on
-        /// `World`, clean it in `destroyWorld`) is tracked in #704.
-        tilemaps: if (tilemap_supported) std.AutoHashMap(Entity, *TilemapRuntimeType) else void,
         /// Per-entity particle sims for `Emitter` components (#750), keyed by
         /// entity. A `*ParticleSystem` owns a heap pool, so it can't live in
         /// the ECS; the `particles_tick` creates one per emitter on first
         /// sight. Renderer-agnostic (pure CPU sim), so — unlike `tilemaps` —
-        /// this is always present. `resetEcsBackend` clears it via
+        /// this is always present (the tilemap table lives on `World`, #704).
+        /// `resetEcsBackend` clears it via
         /// `clearParticleSystems` (entity ids die with the ECS reset).
         particle_systems: std.AutoHashMap(Entity, *particles_mod.ParticleSystem),
         /// Runtime scene-source overrides (`setSceneSourceOverride`).

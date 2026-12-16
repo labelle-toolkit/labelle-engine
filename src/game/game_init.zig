@@ -87,9 +87,6 @@ pub fn Mixin(comptime Game: type, comptime VideoImpl: type, comptime AudioImpl: 
                 .jsonc_scenes = std.StringHashMap(Game.JsoncSceneInfo).init(allocator),
                 .embedded_scene_sources = std.StringHashMap([]const u8).init(allocator),
                 .embedded_tilemap_sources = std.StringHashMap([]const u8).init(allocator),
-                .tilemaps = if (Game.tilemap_supported)
-                    std.AutoHashMap(Entity, *Game.TilemapRuntimeType).init(allocator)
-                else {},
                 .particle_systems = std.AutoHashMap(Entity, *@import("../particles.zig").ParticleSystem).init(allocator),
                 .scene_source_overrides = std.StringHashMap([]const u8).init(allocator),
                 .runtime_anim_defs = animation_def_runtime.RuntimeAnimDefs.init(allocator),

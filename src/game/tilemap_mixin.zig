@@ -131,7 +131,7 @@ pub fn Mixin(comptime Game: type) type {
                 self.allocator.destroy(rt);
                 return;
             };
-            self.tilemaps.put(entity, rt) catch {
+            self.active_world.tilemaps.put(entity, rt) catch {
                 rt.deinit();
                 self.allocator.destroy(rt);
             };
@@ -141,7 +141,7 @@ pub fn Mixin(comptime Game: type) type {
         /// the entity destroy paths and before a re-acquire.
         pub fn releaseTilemap(self: *Game, entity: Entity) void {
             if (comptime !supported) return;
-            if (self.tilemaps.fetchRemove(entity)) |kv| {
+            if (self.active_world.tilemaps.fetchRemove(entity)) |kv| {
                 kv.value.deinit();
                 self.allocator.destroy(kv.value);
             }
@@ -184,11 +184,11 @@ pub fn Mixin(comptime Game: type) type {
         /// map's pixel height so the bottom edge lands at
         /// `toScreenY(.up, pos.y, H)`.
         ///
-        /// **Ghost guard (F4/F2).** Entities whose `Tilemap` component was
-        /// stripped via the generic `removeComponent` — or stale ids left
-        /// over from a world swap (F2) — are reaped from the side table and
-        /// never drawn: the table is keyed on the Game, not swapped with
-        /// `active_world`, so it's guarded against the CURRENTLY active ECS.
+        /// **Ghost guard (F4).** Entities whose `Tilemap` component was
+        /// stripped via the generic `removeComponent` are reaped from the
+        /// side table and never drawn. The table lives on `World` (#704), so
+        /// it only ever holds the active world's ids — a shelved world's
+        /// runtimes sit in that world's own table, untouched by this pass.
         ///
         /// **Z-interleaving (T3).** `renderTilemaps` is the WHOLE-STACK
         /// background used by renderers WITHOUT the per-layer render hook
@@ -204,9 +204,9 @@ pub fn Mixin(comptime Game: type) type {
             // Fast path: games/scenes without tilemaps pay nothing per frame —
             // skip the reap iterator entirely. `reapGhostTilemaps` only ever
             // removes entries, so an empty table has nothing to reap.
-            if (self.tilemaps.count() == 0) return;
+            if (self.active_world.tilemaps.count() == 0) return;
             reapGhostTilemaps(self);
-            if (self.tilemaps.count() == 0) return; // all entries were ghosts
+            if (self.active_world.tilemaps.count() == 0) return; // all entries were ghosts
 
             // Enter the SAME world camera transform sprites render through,
             // so the tilemap pass is world-space: pans/zooms with the world.
@@ -225,7 +225,7 @@ pub fn Mixin(comptime Game: type) type {
             if (comptime camera_capable) self.getCamera().begin();
             defer if (comptime camera_capable) self.getCamera().end();
 
-            var it = self.tilemaps.iterator();
+            var it = self.active_world.tilemaps.iterator();
             while (it.next()) |e| {
                 const entity = e.key_ptr.*;
                 const rt = e.value_ptr.*;
@@ -257,9 +257,9 @@ pub fn Mixin(comptime Game: type) type {
         /// the water run N× faster on a two-player screen.
         pub fn tickTilemapAnimations(self: *Game, dt: f32) void {
             if (comptime !anim_tick_supported) return;
-            if (self.tilemaps.count() == 0) return;
+            if (self.active_world.tilemaps.count() == 0) return;
 
-            var it = self.tilemaps.iterator();
+            var it = self.active_world.tilemaps.iterator();
             while (it.next()) |e| e.value_ptr.*.advanceAnimations(dt);
         }
 
@@ -363,7 +363,7 @@ pub fn Mixin(comptime Game: type) type {
         /// background paths can't diverge. Ghosts are skipped via `getComponent`.
         fn drawUnboundLayers(self: *Game, cam: *const Game.CameraType) void {
             const cull = cameraCullRect(self, cam);
-            var it = self.tilemaps.iterator();
+            var it = self.active_world.tilemaps.iterator();
             while (it.next()) |e| {
                 const entity = e.key_ptr.*;
                 const rt = e.value_ptr.*;
@@ -385,7 +385,7 @@ pub fn Mixin(comptime Game: type) type {
         /// its own camera's world rect. This is what makes split-screen
         /// backgrounds per-camera (closes #709) instead of primary-only.
         pub fn tilemapBackgroundHook(self: *Game, cam: *const Game.CameraType) void {
-            if (self.tilemaps.count() == 0) return;
+            if (self.active_world.tilemaps.count() == 0) return;
             // NB: ghost reaping is a PRE-render step done ONCE by
             // `loop_mixin.render` (`reapTilemapGhosts`) BEFORE
             // `renderWithLayerHooks` — deliberately NOT here. Reaping frees
@@ -397,8 +397,7 @@ pub fn Mixin(comptime Game: type) type {
         }
 
         /// Reap orphaned tilemap side-table runtimes (entities whose `Tilemap`
-        /// was stripped via the generic `removeComponent`, or stale ids left
-        /// by a world swap). This is the PRE-render reap step for the
+        /// was stripped via the generic `removeComponent`). This is the PRE-render reap step for the
         /// per-camera path: `loop_mixin.render` calls it ONCE before
         /// `renderWithLayerHooks`, so the draw hooks
         /// (`tilemapBackgroundHook`/`tilemapLayerHook`) only draw and never
@@ -406,7 +405,7 @@ pub fn Mixin(comptime Game: type) type {
         /// feature is unsupported or there are no tilemaps.
         pub fn reapTilemapGhosts(self: *Game) void {
             if (comptime !supported) return;
-            if (self.tilemaps.count() == 0) return;
+            if (self.active_world.tilemaps.count() == 0) return;
             reapGhostTilemaps(self);
         }
 
@@ -421,9 +420,9 @@ pub fn Mixin(comptime Game: type) type {
         /// Reaps ghosts (runs before the hook, which does not).
         pub fn renderTilemapBackground(self: *Game) void {
             if (comptime !supported) return;
-            if (self.tilemaps.count() == 0) return;
+            if (self.active_world.tilemaps.count() == 0) return;
             reapGhostTilemaps(self);
-            if (self.tilemaps.count() == 0) return;
+            if (self.active_world.tilemaps.count() == 0) return;
 
             if (comptime camera_capable) self.getCamera().begin();
             defer if (comptime camera_capable) self.getCamera().end();
@@ -460,13 +459,13 @@ pub fn Mixin(comptime Game: type) type {
             // screen-space bindings, but guard here too so a screen-layer
             // hook (fired outside the camera transform) never draws terrain.
             if (layer.config().space != .world) return;
-            if (self.tilemaps.count() == 0) return;
+            if (self.active_world.tilemaps.count() == 0) return;
 
             // Cull to THIS active camera's visible world rect (the hook fires
             // once per active camera — split-screen views each get their own).
             const cull = cameraCullRect(self, cam);
 
-            var it = self.tilemaps.iterator();
+            var it = self.active_world.tilemaps.iterator();
             while (it.next()) |e| {
                 const entity = e.key_ptr.*;
                 const rt = e.value_ptr.*;
@@ -488,23 +487,18 @@ pub fn Mixin(comptime Game: type) type {
         /// Restart-on-remove keeps it iterator-safe and alloc-free; ghosts
         /// are rare so this stays ~O(n).
         ///
-        /// **Assumes a single active world (C1 / #704).** The table is
-        /// Game-global, so "not `Tilemap`-bearing in the active ECS" cannot
-        /// distinguish "component was removed" (correctly reaped) from
-        /// "entity belongs to a *shelved* world" (must be preserved). Under a
-        /// raw world swap this reap would DESTRUCT a shelved world's runtime,
-        /// and switching back would leave a `Tilemap` component with no
-        /// runtime (draws nothing). That aliasing is inherent to the
-        /// single-table design and the core motivation for per-world scoping;
-        /// it is safe for minimal-T2 (single world; `resetEcsBackend` clears
-        /// the table on scene swap / load). Tracked in #704.
+        /// The predicate is unambiguous because the table is the ACTIVE
+        /// world's own (`World.tilemaps`, #704): every key is an id in the
+        /// active ECS, so "not `Tilemap`-bearing" can only mean "component
+        /// was removed". A shelved world's runtimes live in its own table and
+        /// are never visited here, so a world swap cannot destruct them.
         fn reapGhostTilemaps(self: *Game) void {
             reap: while (true) {
-                var it = self.tilemaps.iterator();
+                var it = self.active_world.tilemaps.iterator();
                 while (it.next()) |e| {
                     if (!self.ecs_backend.hasComponent(e.key_ptr.*, Tilemap)) {
                         const rt = e.value_ptr.*;
-                        _ = self.tilemaps.remove(e.key_ptr.*);
+                        _ = self.active_world.tilemaps.remove(e.key_ptr.*);
                         rt.deinit();
                         self.allocator.destroy(rt);
                         continue :reap;
@@ -529,7 +523,7 @@ pub fn Mixin(comptime Game: type) type {
         /// entity, or null. Returns `void`-typed `null` on stub renderers.
         pub fn tilemapRuntime(self: *Game, entity: Entity) ?*Runtime {
             if (comptime !supported) return null;
-            return self.tilemaps.get(entity);
+            return self.active_world.tilemaps.get(entity);
         }
 
         // ── Runtime tile mutation (#825) ─────────────────────────────
@@ -554,7 +548,7 @@ pub fn Mixin(comptime Game: type) type {
         /// the tilemap seam.
         pub fn tilemapLayerSize(self: *Game, entity: Entity, layer_name: []const u8) ?TileLayerSize {
             if (comptime !supported) return null;
-            const rt = self.tilemaps.get(entity) orelse return null;
+            const rt = self.active_world.tilemaps.get(entity) orelse return null;
             const i = tilemapLayerIndex(rt, layer_name) orelse return null;
             return rt.layerSize(i);
         }
@@ -582,7 +576,7 @@ pub fn Mixin(comptime Game: type) type {
         /// See the header of `src/tilemap.zig`.
         pub fn setTile(self: *Game, entity: Entity, layer_name: []const u8, x: u32, y: u32, gid: u32) void {
             if (comptime !supported) return;
-            const rt = self.tilemaps.get(entity) orelse {
+            const rt = self.active_world.tilemaps.get(entity) orelse {
                 self.log.warn("setTile: entity has no tilemap runtime — ignored", .{});
                 return;
             };
@@ -618,7 +612,7 @@ pub fn Mixin(comptime Game: type) type {
         /// is overlap-tolerant, and an identical slice is a no-op).
         pub fn setTiles(self: *Game, entity: Entity, layer_name: []const u8, gids: []const u32) void {
             if (comptime !supported) return;
-            const rt = self.tilemaps.get(entity) orelse {
+            const rt = self.active_world.tilemaps.get(entity) orelse {
                 self.log.warn("setTiles: entity has no tilemap runtime — ignored", .{});
                 return;
             };
@@ -635,18 +629,14 @@ pub fn Mixin(comptime Game: type) type {
             }
         }
 
-        /// Free every tilemap runtime but keep the (empty) side table
-        /// usable. Called on ECS reset (scene swap / `loadGameState`),
-        /// where every tilemap entity id is invalidated but the map itself
-        /// is reused for the incoming entities.
+        /// Free every tilemap runtime of the ACTIVE world but keep its
+        /// (empty) side table usable. Called on ECS reset (scene swap /
+        /// `loadGameState`), where every tilemap entity id is invalidated
+        /// but the map itself is reused for the incoming entities. Shelved
+        /// worlds keep theirs (#704).
         pub fn clearTilemaps(self: *Game) void {
             if (comptime !supported) return;
-            var it = self.tilemaps.iterator();
-            while (it.next()) |e| {
-                e.value_ptr.*.deinit();
-                self.allocator.destroy(e.value_ptr.*);
-            }
-            self.tilemaps.clearRetainingCapacity();
+            self.active_world.clearTilemaps();
         }
 
         // ── GPU surface lifecycle (#847) ─────────────────────────────
@@ -659,10 +649,19 @@ pub fn Mixin(comptime Game: type) type {
         // without gfx's re-arm seam (`Runtime.surface_reload_supported`).
 
         /// `surfaceLost` half: invalidate (never destroy) every live
-        /// tilemap's textures and suppress its draw until restore.
+        /// tilemap's textures and suppress its draw until restore. Covers
+        /// EVERY world — active and shelved — since each world's tilemaps
+        /// hold textures in that world's own renderer (#704), mirroring
+        /// the per-world direct-upload re-arm (#820).
         pub fn invalidateTilemapTextures(self: *Game) void {
             if (comptime !supported) return;
-            var it = self.tilemaps.valueIterator();
+            invalidateWorldTilemaps(self.active_world);
+            var wit = self.worlds.valueIterator();
+            while (wit.next()) |world| invalidateWorldTilemaps(world.*);
+        }
+
+        fn invalidateWorldTilemaps(world: *Game.World) void {
+            var it = world.tilemaps.valueIterator();
             while (it.next()) |rt| rt.*.surfaceLost();
         }
 
@@ -676,17 +675,28 @@ pub fn Mixin(comptime Game: type) type {
                 .getFn = provideImage,
             };
             var ok: usize = 0;
-            var it = self.tilemaps.valueIterator();
+            // Every world, active and shelved (#704) — see
+            // `invalidateTilemapTextures`. `setActiveWorld` removes the
+            // active world from `worlds`, so nothing is visited twice.
+            ok += reloadWorldTilemaps(self.active_world, provider);
+            var wit = self.worlds.valueIterator();
+            while (wit.next()) |world| ok += reloadWorldTilemaps(world.*, provider);
+            return ok;
+        }
+
+        fn reloadWorldTilemaps(world: *Game.World, provider: tilemap_runtime.ImageProvider) usize {
+            var ok: usize = 0;
+            var it = world.tilemaps.valueIterator();
             while (it.next()) |rt| ok += rt.*.surfaceRestored(provider);
             return ok;
         }
 
-        /// Free every tilemap runtime + the side table. Called from the
-        /// lifecycle mixin's `deinit`.
+        /// Free every tilemap runtime of the active world. Kept for API
+        /// compatibility: the side table itself is owned by `World` (#704)
+        /// and freed by `World.deinit`, so `Game.deinit` no longer needs
+        /// this — each world (active or shelved) tears its own down.
         pub fn deinitTilemaps(self: *Game) void {
-            if (comptime !supported) return;
             clearTilemaps(self);
-            self.tilemaps.deinit();
         }
     };
 }
