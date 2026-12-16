@@ -504,7 +504,7 @@ Every item states its **input path**: *host-attached* (mouse/keyboard plugged in
 - A crash or hang of the game or Sunshine during the 30-minute session that is **attributable to streaming or capture, or does not reproduce locally** without streaming on the same revision and scene. A crash that reproduces locally is filed as a game bug, the session is rerun, and the rerun is judged instead; if a rerun is not possible, stability is recorded as "insufficient evidence" (and so NO-GO, see below).
 - An abandoned session left running more than 5 minutes after the client dropped, with the undo command and watchdog in place.
 - **Bundle exposure** (tested, not documented): during the escape and exposure walk of the tested playtest session, any path that lets the tester read or copy the game bundle or its assets (via a shell, browser, file dialog, clipboard, file transfer or network egress).
-  - On the Mac (Phase 5), such a path is a hard fail for the **invite-only** scope always. For the **core-team** scope it is recorded but not a fail, because core-team members can already obtain the package (§2).
+  - On the Mac (Phase 5), such a path is recorded but is not a fail for the **core-team** scope, because core-team members can already obtain the package (§2). It rules out the Mac itself as an invite-only host (which §2.8b already does), but it does **not** decide the invite-only scope, which is judged on the Phase 5b host.
   - On the Phase 5b host, any such path is a hard fail for the invite-only scope. No document can substitute for this test: the dedicated-host configuration counts only if its escape walk was run and found no such path.
 
 **Thresholds for GO (all must hold):**
