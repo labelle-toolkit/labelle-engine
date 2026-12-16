@@ -206,7 +206,10 @@ playback state. This is the shipped prefab form:
 ```
 
 Combining inline `frames` with `definition` is rejected (`AmbiguousAnimationFrames`);
-`clip` without `definition` and `markers` without `definition` are rejected too.
+`clip` without `definition` and `markers` without `definition` are rejected too
+(`markers` fails with `PendingAnimationMarkers` when the game declares marker
+or lifecycle events and with `MarkerDefinitionRequired` otherwise; see
+"Expansion contract" below).
 Event/target bindings that depend on the prefab remain unspecified (section 3).
 
 The engine registers sources through `game.loadAnimationJsoncSource(name, source)`
@@ -283,8 +286,8 @@ diagnostic at all. The fail-closed requirement below covers these malformed
 and missing-required-field cases, not only unknown keys.
 
 `markers` are also not a supported inline prefab field. Because
-`bindSpriteAnimation` checks the pending cursor (`src/game/animation_runtime_mixin.zig:78`)
-before `MarkerDefinitionRequired` (`:80`), a nonempty authored `markers` list in
+`bindSpriteAnimation` checks the pending cursor (`src/game/animation_runtime_mixin.zig:77`)
+before `MarkerDefinitionRequired` (`:79`), a nonempty authored `markers` list in
 a game that declares marker or lifecycle events fails with
 `PendingAnimationMarkers` (the freshly defaulted `MarkerCursor` already has
 `entering = true`, `animation/src/marker_cursor.zig:32,47-48`) whether or not
@@ -420,7 +423,7 @@ and returns `PendingAnimationMarkers` while `anim.markers.len != 0` and
 `anim.marker_cursor.pending()` is true, provided the game declares
 `engine__anim_marker` or one of the lifecycle events; a game that declares
 none of them never sees this error and the cursor is simply replaced
-(`src/game/animation_runtime_mixin.zig:78`, `bindSpriteAnimation`). Two cursor
+(`src/game/animation_runtime_mixin.zig:77`, `bindSpriteAnimation`). Two cursor
 details constrain the trigger batch design:
 
 1. `MarkerCursor` initializes with `entering: bool = true` and
@@ -455,7 +458,8 @@ drains (`animation/MARKERS.md`, "Delivery").
 
 **Approved decision 7 (proposed):** the engine parks the push, keeping the
 latest push per entity. It applies the push at the start of the sprite tick
-once the cursor has drained, and emits a completion event. The same rule covers
+once the cursor has drained and the attachment's already queued cues have been
+dispatched, and emits a completion event. The same rule covers
 prefab-refresh removal and script `componentRemoveImpl`. The POC did not
 prototype the script removal path, so covering it is a requirement, not
 demonstrated behavior.
@@ -470,7 +474,13 @@ Two consequences of decision 7 (proposed):
   a POC note, not part of any approval.
 - **Ordering at the boundary, per target:** (1) drain the pending cursor within
   the shared budget (decision 4); (2) once drained, apply the parked push;
-  (3) apply that target's trigger commands in dispatch order to the resulting
+  (2a) for a removal, also wait until every cue of the attachment already in
+`game.event_buffer` has been dispatched: removing earlier ends the attachment,
+and the liveness filter (`isAnimationMarkerTargetAlive`) then drops those cues,
+which breaks decision 7's complete delivery. The drain-then-remove probe checks
+both an empty cursor and an empty event buffer before removing
+(`docs/investigations/rfc-793/poc-794/rfc794_refresh_accounting_probe.zig:81-92`);
+(3) apply that target's trigger commands in dispatch order to the resulting
   attachment, validating lifetime at application. Parked pushes coalesce, and
   commands never do; they are separate queues, and the push always goes first.
   A replacement keeps the attachment's `marker_target_id`
