@@ -3,7 +3,9 @@
 **Issue:** labelle-toolkit/labelle-engine#723  
 **Status:** Draft  
 **Author:** Alexandre  
-**Date:** 2026-07-08 (rev 2, 2026-07-09 — verified architecture across gfx/engine/backends; rev 3 — default-camera invariant; rev 4 — review findings: reset-then-seed, `getCameraByTag`, tag serde, minimap boundary; rev 5, 2026-07-10 — seeding/duplicate-tag consistency, deterministic `getCameraByTag`, scene-loader + per-camera digest channels, both-hooks constraint; rev 6 — detailed Phase-1 implementation plan)
+**Date:** 2026-07-08 (rev 2, 2026-07-09 — verified architecture across gfx/engine/backends; rev 3 — default-camera invariant; rev 4 — review findings: reset-then-seed, `getCameraByTag`, tag serde, minimap boundary; rev 5, 2026-07-10 — seeding/duplicate-tag consistency, deterministic `getCameraByTag`, scene-loader + per-camera digest channels, both-hooks constraint; rev 6 — detailed Phase-1 implementation plan; rev 7, 2026-12-16 — review follow-ups + implementation status)
+
+> **Implementation status (2026-12-16).** Phase 1 has shipped: gfx `LayerConfig.camera`, tagged `CameraManager` (`setTag`/`findByTag`/`resetSecondary`, slot 0 tagged `"main"` at init) and the layer-outer render loop are on labelle-gfx main (3.x); engine `Camera.tag` (`[16:0]u8`), reset-then-seed `seedCameraFromComponent`, `getCameraByTag`, the JSONC/save-load channels and the end-of-`loadGameState` reseed are on labelle-engine main. Phase 2 viewport seeding (`seedCameraViewport`) has also landed. The file:line references below are as of the RFC's writing (July 2026) and are now stale; the engine's in-process `editor_api.zig` digest no longer exists on main, so the digest bullet is historical. Known gaps found in review after the plan was written are listed under *Follow-ups* at the end.
 
 ## Problem
 
@@ -90,9 +92,10 @@ pub const Camera = struct {
     zoom: f32 = 1.0,
     viewport: ?Viewport = null,
     /// Layers whose binding equals this tag are transformed by this camera.
-    /// CONCEPTUAL type — the field is stored bounded/interned, never a heap
-    /// slice; see "Tag storage & serde" directly below.
-    tag: []const u8 = "main",
+    /// Stored INLINE (sentinel-terminated, ≤ 15 bytes), never a heap slice;
+    /// see "Tag storage & serde" directly below. `makeTag` is a comptime
+    /// helper that builds the buffer and rejects over-long tags.
+    tag: [16:0]u8 = makeTag("main"),
 };
 ```
 
@@ -223,7 +226,7 @@ Four PRs, landed in dependency order. Developed against `local:../` overrides; r
 1. **`LayerConfig.camera: ?[]const u8 = null`** (`src/layer.zig:20`). Comptime string; doc per the Proposal.
 2. **Tag storage + manager API** (`camera/src/root.zig`):
    - `CameraWith`: bounded tag (`tag_buf: [16:0]u8`, `tag_len: u8 = 0`), `setTag(s)/clearTag()`, `hasTag(s) bool`.
-   - `CameraManager`: `setTag(index, s)`, `findByTag(s) ?*CameraT` (**lowest active slot wins**), `resetSecondary()` (deactivate slots 1–3 + clear their tags — the engine's reset-then-seed primitive).
+   - `CameraManager`: `init()`/`initCentered()` tag slot 0 `"main"` (the default-camera invariant must hold before any engine seed runs, so `hasTag("main")`/`findByTag("main")` match slot 0 even in a scene with zero `Camera` entities); `setTag(index, s)`, `findByTag(s) ?*CameraT` (**lowest active slot wins**), `resetSecondary()` (deactivate slots 1–3 + clear their tags — the engine's reset-then-seed primitive).
 3. **Renderer inversion** (`src/renderer.zig:525-583` + hook variants `:599-750`). Hard constraint: the three public entry points keep their exact signatures and hook contracts — `render()`, `renderWithLayerHook(...)` (gfx 1.22–1.23 engine shim), `renderWithLayerHooks(...)` (≥1.24) — because the engine selects between them with comptime gates (`loop_mixin.zig:249-296`) that must not notice the rewrite. New internal shape shared by all three:
    - **Per-camera prelude** (hoisted): for each active camera — `applyViewport(cam)`, `cam.begin()`, `on_before_layers(ctx, cam)`, `cam.end()`. Preserves the `tilemapBackgroundHook` per-camera contract (#709).
    - **Layer-outer loop**: resolve binding (explicit tag → else implicit `"main"` for `.world` → else null); for each active camera with the tag: `applyViewport` + `setApplyFit(space != .screen_fill)` + `cam.begin()` + `renderLayerInPass(layer)` + `on_after_layer(ctx, layer, cam)` + `cam.end()`. `!rendered` → fallback (default camera for `.world`, pinned for screen) + once-per-layer warn (comptime-sized `[layerCount]bool` in `Self`).
@@ -240,10 +243,10 @@ Four PRs, landed in dependency order. Developed against `local:../` overrides; r
 
 ### PR 2 — labelle-engine: tagged seeding + accessor + channels
 
-1. **`Camera.tag`** (`src/camera.zig:38-53`): bounded `[16:0]u8` defaulting to `"main"` (never a heap slice — the `applyCameraComponentJson` arena constraint). Comptime tag **vocabulary** = the union of `LayerEnum` configs' `.camera` values + `"main"` (the engine can iterate the generated enum at comptime); seed-time warn on a tag no layer binds.
+1. **`Camera.tag`** (`src/camera.zig:38-53`): bounded `[16:0]u8` defaulting to `"main"` (never a heap slice — the `applyCameraComponentJson` arena constraint). Comptime tag **vocabulary** = the union of `LayerEnum` configs' `.camera` values + `"main"` (the engine can iterate the generated enum at comptime); seed-time warn on a tag no layer binds, and such an out-of-vocabulary tag is **skipped before slot allocation**: it must never consume one of the three secondary slots ahead of a layer-bound camera.
 2. **`seedCameraFromComponent`** (`camera_mixin.zig:34-49`): `resetSecondary()` first; iterate **all** `{Position, Camera}` — `"main"` configures slot 0 (first wins, warn extras); other tags first-per-tag → next free slot 1–3, `setTag`, seed `getWorldPosition` + zoom. `viewport` stays inert (Phase 2).
 3. **`getCameraByTag`** (`misc_mixin.zig` beside `:165`): forwards to `manager.findByTag`; returns `?*CameraType`.
-4. **`loadGameState` reseed** (`save_load/load.zig:584-610`): call the seed after component reattach.
+4. **`loadGameState` reseed**: call the seed **once, at the end of `loadGameState`**, after every entity's `Position`/`Parent`/`Camera` has been restored. Do not call it from the per-entity Camera reattach block (`save_load/load.zig:584-610`): `seedCameraFromComponent` reads `getWorldPosition`, so a camera whose parent is restored later would seed from an incomplete hierarchy.
 5. **Channels**: scene/prefab JSONC loader parses `"tag"` (string → bounded buffer); studio digest `camera:{…}` gains `tag` and resolves `view` against the camera's own slot; `editor_set_component` accepts `tag`; bump the editor bridge contract minor.
 6. **Tests**: multi-seed slot assignment; reseed clears removed cameras; zero-camera no-op (default camera untouched — the invariant test); first-per-tag warn; `getCameraByTag` lowest-slot; load-path reseed; JSONC round-trip of `tag`.
 7. **Release**: engine **1.83.0**, pinning gfx 1.26. No render-path changes. ~250–400 LOC.
@@ -278,7 +281,15 @@ Four PRs, landed in dependency order. Developed against `local:../` overrides; r
 
 ## Open questions
 
-- **Pinned layers under split-screen.** Should unbound screen layers (HUD) replicate per viewport (per-player HUD, today's semantics) or render once full-window? Leaning: replicate when the camera has a viewport, once when none — matches both intuitions, needs a tie-break rule in the loop.
+- **Pinned layers under split-screen.** Should unbound screen layers (HUD) replicate per viewport (per-player HUD, today's semantics) or render once full-window? Leaning: replicate when the camera has a viewport, once when none — matches both intuitions, needs a tie-break rule in the loop. *Shipped (gfx main):* the once-full-window baseline — a pinned screen layer renders once with `clearViewport()`; per-viewport HUD replication is still open. Note this differs from the pre-inversion camera-outer loop, which replicated pinned layers per camera; on real backends that never mattered because none implemented `setViewport` before Phase 2.
 - **World-mirror minimap.** Re-rendering the *world layer itself* through a second camera needs one-layer→many-tags (`camera: []const []const u8`) or an overview camera tagged `"main"` + a way to exclude HUD layers from its pass. Deferred to Phase 2 design; the own-content minimap (icons layer) needs neither.
 - **Follow-at-factor primitive.** Camera field, built-in behavior, or game script? Out of scope for Phase 1; the FP proof will use a `getCameraByTag` script and inform the answer.
 - **Slot-pool size.** 4 is fine for the known use cases; lifting it is a gfx-internal change if ever needed.
+
+## Follow-ups (found in review after Phase 1 landed)
+
+Tracked as separate issues; not part of this RFC's scope.
+
+- **`on_before_layers` runs for every active camera**, including a secondary parallax camera, so the engine's `tilemapBackgroundHook` draws unbound `.tmx` layers through it too. The hook should run only for cameras that carry the default world stack (`"main"`).
+- **Out-of-vocabulary camera tags still consume a slot** in the shipped seed (warn only). The plan above now says skip before allocation.
+- **Manual split-screen backward compatibility.** `setupSplitScreen` activates slots 1–3 without tagging them `"main"`, so implicit-`"main"` layers render only through slot 0. Separately, the reseed's `resetSecondary()` deactivates secondary slots a game configured imperatively (e.g. in `onLoad`). Pre-RFC split-screen users need both fixed: tag manually activated slots `"main"` by default, and reset only ECS-seeded slots.
