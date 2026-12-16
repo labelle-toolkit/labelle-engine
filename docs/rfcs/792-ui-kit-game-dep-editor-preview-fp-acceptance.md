@@ -49,7 +49,7 @@ Engine build facts that shape the design:
 
 ### 1.2 Constraints
 
-- **C1: one atlas per submit.** A `textured_quad` carries a UV but no texture. `UiRenderOptions.atlas_*` applies to the whole submit.
+- **C1: one atlas per frame.** A `textured_quad` carries a UV but no texture. Submits in one frame accumulate, and `submitUiDrawList` overwrites the single `ui_render_opts`. `renderSubmittedUi` then draws the whole accumulated list with the last submit's `UiRenderOptions.atlas_*`. Splitting submits by atlas therefore does not give each submit its own atlas.
 - **C2: unscoped sprite lookup.** While two atlases share a sprite name, `resolveUiFrame` can resolve from either one.
 - **C3: the engine module must not import labelle-gui.** This is enforced by `test/agnostic_guard_test.zig:93,112`.
 - **C4: asynchronous, fallible atlas loads.** A theme cannot be assumed ready on the frame it is requested.
@@ -175,11 +175,14 @@ It works through `getTextureManager().getAtlas(atlas_name)` and applies the same
 ```text
 Steady(current)
   setTheme(next):
-    registerAtlasFromMemory(next) if needed; assets.acquire(next)  -> Loading(current, next)
+    catalog pack: registerAtlasFromMemory(next) if needed; assets.acquire(next)  -> Loading(current, next)
+    eager pack (already loaded with game.loadAtlas, not in the catalog):
+      getAtlas(next).isLoaded() and contract ok  -> flip at the next frame boundary (rule below)  -> Releasing(old)
+      otherwise: setTheme returns error.ThemePackInvalid; stay in Steady(current)
 Loading(current, next)            -- keep rendering `current`
   assets.anyFailed({next}):  releaseAsset(next); log; -> Steady(current); setTheme returns/flags error.ThemeLoadFailed
   assets.isReady(next) and getAtlas(next).isLoaded() and contract ok:
-      flip: current := next (before this frame's render.build)   -> Releasing(old)
+      flip: current := next (once per frame, before the frame's first submit queues commands)   -> Releasing(old)
   setTheme(other) while Loading: releaseAsset(next) first, then start loading `other`
 Releasing(old)                    -- the old list was drained by last frame's renderSubmittedUi
   teardown(old)                                                   -> Steady(current)
@@ -190,7 +193,7 @@ Releasing(old)                    -- the old list was drained by last frame's re
 - **Teardown follows texture ownership (C5).**
   - Catalog-loaded theme (the normal pack path): call `game.releaseAsset(old)`. At refcount 0 the catalog frees the GPU texture and blanks the binding (#821). The sprite map stays registered as a pending atlas. That is one map per pack, bounded by the number of packs, and swapping back re-acquires it without re-parsing. `setTheme(.., .{ .evict = true })` additionally calls `unloadAtlas(old)`.
   - Eager theme (`loadAtlas` from files): call `game.unloadTexture(old_texture_id)`, then `unloadAtlas(old)`. Calling `unloadTexture` on a catalog-owned handle would free it twice, so the bridge records which path loaded each theme.
-- **Fonts.** If the new theme's `default_font` was baked by the bridge and the old one is no longer used, the bridge calls `unloadTexture` on the old `BakedUiFont.texture_id` before re-baking, because `UiFontStore.put` does not free the texture.
+- **Fonts.** The bridge bakes and validates the new theme's `default_font` **before** the flip, as part of the "contract ok" check. If the bake fails, the swap is abandoned: the new pack reference is released, the old theme and old font stay active, and `setTheme` flags `error.ThemeLoadFailed`. Only after the flip, and only when the old font was baked by the bridge and is no longer used, does the bridge call `unloadTexture` on the old `BakedUiFont.texture_id`, because `UiFontStore.put` does not free the texture.
 
 ### 2.7 [bridge or kit] Gamepad focus navigation (fixes S2)
 
@@ -237,7 +240,9 @@ Each criterion is tagged with the repo or PR that closes it.
 - [ ] **A3.1 [flying-platform]** The build menu is rendered from a `ui_kit.Tree` through the bridge. The old menu path is removed, and activation emits the same events the old menu emitted (event list from P5).
 - [ ] **A3.2 [engine/bridge + FP]** The menu works with a gamepad alone. Automated tests pin the focus path for a fixed grid under the §2.7 metric and tie-breaks, the confirm/cancel positions, stick hysteresis, and `wantsInput()`. A manual hardware check confirms the ring follows.
 - [ ] **A3.3 [engine/bridge + FP]** Swapping to a second theme pack at runtime changes frames, focus ring and font with no code change. No frame from the old atlas is drawn after the flip, and no frame is drawn from an unloaded atlas before it.
-- [ ] **A3.4 [engine/bridge]** Teardown does not leak. After A→B→A swaps, `atlasCount` stays at the number of distinct packs, the released pack's catalog refcount is 0 and its resource is `null`, and each released texture handle has been unloaded exactly once on the recording backend.
+- [ ] **A3.4 [engine/bridge]** Teardown does not leak. After A→B→A swaps, checked separately per ownership path:
+  - *Catalog packs* (no `.evict`): `atlasCount` stays at the number of distinct packs (2), because released maps stay registered as pending atlases. B's catalog refcount is 0 and its resource is `null`. `unloadTexture` is never called for a catalog-owned handle.
+  - *Eager packs*: B's atlas entry is removed by `unloadAtlas`, so `atlasCount` equals the number of currently loaded themes (1). There is no catalog refcount to assert. B's texture handle has been unloaded exactly once on the recording backend.
 - [ ] **A3.5 [engine/bridge]** A trimmed or rotated pack is rejected with `error.ThemePackInvalid`, and the current theme stays active.
 
 ## 5. Validation plan
@@ -272,7 +277,7 @@ Run builds serially (`zig build -j1 test`).
 | P7 | Dependency direction: if labelle-gui depends on the engine, an engine test-only pin on labelle-gui forms a package cycle. | Check labelle-gui's `build.zig.zon`. If it depends on the engine, test the bridge from a separate fixture package (for example under `examples/` or in CI) instead of the engine `build.zig`. |
 | R1 | Glyph-struct layouts drift. | Comptime layout assertions (§2.3). |
 | R2 | Borrowed font slices dangle after a re-bake. | Generation-keyed cache (§2.3). |
-| R3 | A theme sprite name collides with a world sprite name. Scoped lookup fixes the UI side, but the global `findSprite` used for world sprites could resolve to the theme atlas. | Pack-authoring rule: theme frames use a `ui/` prefix. `setTheme` logs a debug warning when a pack name also appears in another loaded atlas. |
+| R3 | A theme sprite name collides with a world sprite name. Scoped lookup fixes the UI side, but the global `findSprite` used for world sprites could resolve to the theme atlas. | Pack-authoring rule: theme frames use a `ui/` prefix. `setTheme` logs a debug warning when a pack name also appears in another loaded atlas. This lowers the risk but does not remove it. Enforcing it (a reserved namespace, or scoped world lookups) is an engine-wide change tracked in labelle-engine#962. |
 | R4 | Multi-atlas themes are not expressible (C1). | Documented single-atlas rule. Revisit when per-command textures exist. |
 | R5 | Cross-repo ordering stalls partway. | Gates: labelle-gui release with `addModule("ui_kit")` (A1.1), then engine bridge and `resolveUiFrameIn` (A1.2–A1.3, needs that hash), then assembler pinned to both (A1.4), then FP (A3). Each step is backward compatible, and the demo keeps working through its path wiring until A1.5. |
 | R6 | Latency **only when the UI is driven by engine-emitted events** (for example `engine__key_pressed`): these are drained one iteration later (HOOK-DELIVERY-CONTRACT.md:93-97). Script- or plugin-emitted events are delivered in the same iteration. | Poll input in `bridge.update` and call `submit` from the frame's update, as the demo does. |
