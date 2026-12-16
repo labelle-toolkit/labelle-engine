@@ -351,13 +351,29 @@ pub fn Mixin(comptime Game: type) type {
             // An explicit `"viewport": null` on the main camera clears slot
             // 0 back to fullscreen, even a viewport the game set itself: the
             // seed alone keeps a game-set viewport when none is authored.
-            // Not when the main camera that won the seed authored a viewport
-            // (a patched duplicate `"main"` is ignored by the seed).
+            // Only for the main camera that won the seed: a duplicate
+            // `"main"` is ignored by the seed, so its patch must not touch
+            // slot 0, whether the winner authored a viewport or the game set
+            // one (#969).
             if (comptime camera_mod.hasSettableCamera(Game) and Game.camera_is_builtin and camera_mod.hasTaggedCameraManager(Game)) {
-                if (clear_viewport and std.mem.eql(u8, comp.tagSlice(), "main") and self.active_world.camera_seed.viewport0 == null) {
+                if (clear_viewport and std.mem.eql(u8, comp.tagSlice(), "main") and isSeedMain(self, ent)) {
                     seedCameraViewport(self.getCameraManager().getCamera(0), null);
                 }
             }
+        }
+
+        /// True when `ent` is the `"main"` Camera the seed applies to slot
+        /// 0: the first one in the seed's own view order (the seed warns
+        /// about and skips every later one).
+        fn isSeedMain(self: *Game, ent: Entity) bool {
+            var v = self.ecs_backend.view(.{ Position, CameraComp }, .{});
+            defer v.deinit();
+            while (v.next()) |e| {
+                const cam = self.ecs_backend.getComponent(e, CameraComp) orelse continue;
+                if (!std.mem.eql(u8, cam.tagSlice(), "main")) continue;
+                return std.meta.eql(e, ent);
+            }
+            return false;
         }
 
         /// A viewport sub-field: must be a JSON integer in `i32` range. A
