@@ -130,6 +130,8 @@ lines 2946–2968) and against
 ```zig
 while (running) {
     // ── SIM half ────────────────────────────────────────────────────
+    PluginSystems.frameBegin(&g, dt);      // always-run phase (#957): every frame,
+                                           // paused or not, any game state
     const scaled_dt = dt * g.time_scale;
     if (scaled_dt > 0) {
         runner.tick(&g, scaled_dt);        // Zig scripts   — they emit here
@@ -145,6 +147,11 @@ while (running) {
 
 ### Consequences (D9)
 
+* **A plugin that emits from `frameBegin` is delivered in the SAME
+  iteration too**, by the same drain, even while the game is paused. That is
+  what lets an always-run plugin raise events (e.g. a device reconnect) in a
+  pause menu. `frameBegin` emission needs an assembler that emits the call;
+  on older generated mains the phase simply never runs.
 * **A script or plugin that emits during its own tick is delivered later in
   the SAME iteration.** Sub-frame latency. This is the common case and it
   behaves the way authors expect.

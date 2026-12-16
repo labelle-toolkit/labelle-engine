@@ -379,6 +379,9 @@ pub fn build(b: *std.Build) void {
         // plugin render callback (the seam `labelle-spine` submits skinned
         // meshes through).
         "test/render_mesh_test.zig",
+        // #957 — always-run plugin phase: `SystemRegistry.frameBegin` runs
+        // every frame (paused, any game state) and before `tick`.
+        "test/frame_begin_phase_test.zig",
         // In-game UI-kit DrawList renderer loop + font pipeline (#771):
         // the engine consumer of labelle-gui `ui_kit`'s backend-agnostic
         // DrawList — UV→pixel src mapping, glyph-run text pass, focus ring,

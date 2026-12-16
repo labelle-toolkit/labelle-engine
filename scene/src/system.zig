@@ -7,6 +7,7 @@
 ///   pub const Systems = struct {
 ///       pub const game_states = .{ "playing" };  // optional — omit to run in all states
 ///       pub fn setup(game: anytype) void { ... }
+///       pub fn frameBegin(game: anytype, dt: f32) void { ... }  // always runs, see below
 ///       pub fn tick(game: anytype, dt: f32) void { ... }
 ///       pub fn postTick(game: anytype, dt: f32) void { ... }
 ///       pub fn drawGui(game: anytype) void { ... }
@@ -24,6 +25,7 @@
 ///       @import("labelle-gfx"),
 ///   });
 ///   // In setup:  PluginSystems.setup(&g);
+///   // Each frame: PluginSystems.frameBegin(&g, dt);  // before the pause gate
 ///   // In tick:   PluginSystems.tick(&g, dt);
 ///   // In render: PluginSystems.drawGui(&g);
 
@@ -95,6 +97,32 @@ pub fn SystemRegistry(comptime plugin_modules: anytype) type {
                         plugin_profile[pidx].setup.record(profiler.nowNs() - t0);
                     }
                     pidx += 1;
+                }
+            }
+        }
+
+        /// Call frameBegin() on all plugin systems that declare it.
+        ///
+        /// The always-run phase. Unlike `tick`, it runs on EVERY frame:
+        /// there is no `game_states` filter and no pause gate, and `dt` is
+        /// the real (unscaled) frame time, so it keeps flowing while the
+        /// game is paused or `time_scale` is 0. The caller (the generated
+        /// `main.zig`) invokes it once per frame BEFORE the `scaled_dt > 0`
+        /// gate that wraps `tick`/`postTick`, and before `game.tick(dt)`.
+        ///
+        /// Meant for work that must keep running in pause menus — e.g. a
+        /// plugin pumping an input source, or lifting an opt-in auto-pause
+        /// with `game.setPaused(false)`. Keep it cheap: gameplay belongs in
+        /// `tick`. Zero-cost when no plugin declares it (the `@hasDecl`
+        /// checks fold away at comptime).
+        pub fn frameBegin(game: anytype, dt: f32) void {
+            inline for (info.@"struct".field_names) |field_name| {
+                const mod = @field(plugin_modules, field_name);
+                if (@hasDecl(mod, "Systems")) {
+                    const Sys = @field(mod, "Systems");
+                    if (@hasDecl(Sys, "frameBegin")) {
+                        Sys.frameBegin(game, dt);
+                    }
                 }
             }
         }
