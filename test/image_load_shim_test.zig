@@ -119,8 +119,6 @@ const fake_png: []const u8 = "fake-png-bytes";
 ///     forwards it to `LoadImageFromMemory`, which `strcmp`s against
 ///     `".png"` / `".PNG"` / … and returns an empty image for anything
 ///     else. `"png"` would be a hard decode failure on that backend.
-///     (sokol ignores the argument entirely — stb sniffs magic bytes —
-///     so it cannot catch the difference either way.)
 ///
 /// The dotless spelling IS the contract for `.sound` / `.font`, whose
 /// decoders dispatch on `"wav"` / `"ogg"` / `"ttf"`. Images and audio

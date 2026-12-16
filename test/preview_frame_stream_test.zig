@@ -5,7 +5,7 @@
 //! against the SHM region the engine allocates.
 //!
 //! The actual PBO → CPU readback lives in each backend (raylib,
-//! sokol, …); this file covers only the engine-side API. PoC end-
+//! bgfx, …); this file covers only the engine-side API. PoC end-
 //! to-end with a real GL producer is in
 //! `imgui-preview-poc/src/{game,editor}.zig`.
 

@@ -255,8 +255,7 @@ test "PackView composes over a ComponentRegistryMulti" {
 const BigN = 400; // components per map → 400 globals + 400 privates = 800 total
 
 /// Synthesize a component map VALUE with `n` comptime `type` fields named
-/// `<prefix>{start..}`, each defaulting to `T`. Mirrors the `@Struct`-based
-/// wide-type construction used in `script_contract_test.zig`; the registry
+/// `<prefix>{start..}`, each defaulting to `T`, via `@Struct`; the registry
 /// only cares about field name→type, so reusing one type per field is fine.
 fn manyMap(comptime prefix: []const u8, comptime start: usize, comptime n: usize, comptime T: type) type {
     @setEvalBranchQuota(1_000_000);

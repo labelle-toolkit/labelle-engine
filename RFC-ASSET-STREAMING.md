@@ -66,7 +66,7 @@ The big-engine playbook (Unity Addressables, Unreal soft references + Streamable
 └──────────────────────────┘     └──────────────────────────────┘
 ```
 
-Decode happens off-thread. Upload (the GPU call, or audio device init, or font glyph rasterise) happens on the main thread because both sokol_gfx and raylib's GL backend are single-threaded by spec — there is no portable way to upload from a worker. The split is the same pattern Unity, Unreal and Godot all use under the hood.
+Decode happens off-thread. Upload (the GPU call, or audio device init, or font glyph rasterise) happens on the main thread because GPU backends such as raylib's GL backend are single-threaded by spec — there is no portable way to upload from a worker. The split is the same pattern Unity, Unreal and Godot all use under the hood.
 
 **Threading invariant:** `AssetEntry` is owned exclusively by the main thread. The worker only reads `WorkRequest` (a snapshot — entry id, loader pointer, borrowed bytes, file_type) and writes `WorkResult` (entry id + decoded payload OR error) back. State transitions (`queued → decoding → ready/failed`) and refcount changes happen only inside `pump()` and the public catalog methods, so no mutex is needed on the catalog itself. Both queues are bounded SPSC ring buffers.
 
@@ -104,7 +104,7 @@ pub fn uploadTexture(decoded: DecodedImage) !Texture;
 
 The existing `loadTextureFromMemory` becomes a convenience: `decodeImage` + `uploadTexture` + free, back-to-back on the calling thread. Same return type, same error set, no caller-side break.
 
-`decodeImage` for stb (sokol/raylib both ship it) is just `stbi_load_from_memory` into an allocator-owned buffer instead of the static one. For the mock backend it returns a stub `1×1` decoded buffer.
+`decodeImage` for stb (raylib ships it) is just `stbi_load_from_memory` into an allocator-owned buffer instead of the static one. For the mock backend it returns a stub `1×1` decoded buffer.
 
 ### 2. labelle-engine — `AssetCatalog` + worker
 
@@ -350,7 +350,7 @@ The bar animates because decode is on the worker thread and the loading scene's 
 ## Migration plan
 
 1. **Phase 1 — primitives:**
-   - Add `gfx.decodeImage` / `gfx.uploadTexture` (sokol + raylib + mock).
+   - Add `gfx.decodeImage` / `gfx.uploadTexture` (raylib + mock).
    - Add `AssetCatalog`, `AssetWorker`, `image` loader, audio/font stubs.
    - `loadAtlasFromMemory` and `loadAtlasIfNeeded` become pump-driven sync shims (see §2).
    - **No UX change yet:** the sync shims still block the main thread, so the cold-start freeze on FP is unchanged. This phase exists to land the plumbing without touching any caller. CI green, no behavior change visible to projects.

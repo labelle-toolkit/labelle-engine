@@ -1,6 +1,6 @@
 //! `Game.setStateOwned` — game-owned copy of RUNTIME-sourced state
 //! names. Extracted from the scene loader's `applyFileMetaDirectives`
-//! (PR #599's three UAF fixes) so `editor_api.editor_set_state` can
+//! (PR #599's three UAF fixes) so any runtime-sourced state name can
 //! share the exact same ordering. These tests pin the ownership
 //! contract; std.testing.allocator's leak/double-free detection is the
 //! primary oracle.

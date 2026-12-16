@@ -33,7 +33,7 @@
 //! In scope here: the emitter config, the pool, the seeded sim, and a
 //! render-readback helper. Out of scope (plugin/engine wiring, tracked on
 //! #750): the `Emitter` ECS component + `.jsonc` authoring, the batched
-//! sprite draw hookup, the studio inspector/preview, and GPU simulation
+//! sprite draw hookup, an editor inspector/preview, and GPU simulation
 //! (explicitly a v2 decision).
 
 const std = @import("std");

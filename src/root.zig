@@ -713,41 +713,6 @@ pub const Events = struct {
     /// a LIVE GPU context to re-create its own objects against — not that
     /// every catalog asset is already resident.
     pub const surface_restored = struct {};
-
-    // ── Studio plugin panels: play-time action channel (Asset Plugins ──
-    //    Phase 3, RFC-ASSET-PLUGINS rev 4, #729 / assembler #577) ────────
-    //
-    // Fired by the `editor_plugin_command` bridge export (editor-contract
-    // **v1.7**) when the studio dispatches a panel action whose
-    // `"target"` is `"preview"`. A plugin declares its editor handler by
-    // subscribing to this event — comptime hook registration, the same
-    // channel input plugins use for `engine__key_pressed` (#606). Like the
-    // input/anim events, it has NO `HookPayload` mirror: the bridge emits
-    // it directly (synchronously — see `game/editor_command_mixin.zig`),
-    // not the in-process lifecycle path. Zero-cost when no plugin
-    // subscribes: the variant never lands on the merged `GameEvents`, the
-    // bridge folds to a -1, and an older/handler-less build degrades
-    // gracefully.
-
-    /// Fired for one studio play-time plugin command. `plugin` is the panel
-    /// id (the dispatch payload's `plugin_panel`), `command` the action's
-    /// `command`, and `params` the field values as a JSON object. All three
-    /// are borrowed from the studio's wasm buffers for the SYNCHRONOUS
-    /// dispatch only — a handler that retains them must copy.
-    ///
-    /// A handler may RESPOND to the command it is handling (#758) by calling
-    /// `engine.plugin_command.respond(bytes)` (or `.respondFmt`) inside the
-    /// dispatch — the response travels back to the caller (studio bridge
-    /// v1.8 / script contract v1.2). One response per command,
-    /// first-writer-wins; see `game/editor_command_mixin.zig`. The field
-    /// set here is deliberately unchanged: the respond seam is a module
-    /// function, not a payload member, so already-generated projects (whose
-    /// assembler folded this struct before #758) can respond too.
-    pub const editor_plugin_command = struct {
-        plugin: []const u8,
-        command: []const u8,
-        params: []const u8,
-    };
 };
 
 // ── Hook Types ──
@@ -843,8 +808,8 @@ pub const RuntimeAnimationDef = animation_def_runtime_mod.RuntimeAnimationDef;
 pub const AnimDefSource = animation_def_runtime_mod.AnimDefSource;
 pub const refreshState = animation_def_runtime_mod.refreshState;
 pub const ReloadWatcher = animation_def_runtime_mod.ReloadWatcher;
-// Named runtime-def store behind `Game.loadAnimationDefSource` /
-// `editor_api.editor_load_animation_def` (studio Play-mode hot reload).
+// Named runtime-def store behind `Game.loadAnimationDefSource` (runtime
+// animation-def hot reload).
 pub const RuntimeAnimDefs = animation_def_runtime_mod.RuntimeAnimDefs;
 pub const AnimFrameEntry = animation_def_mod.FrameEntry;
 // Per-frame animation events (#670): marker/clip-end/loop-end payloads +
@@ -977,39 +942,6 @@ pub const preview_binary_magic = preview_mode_mod.binary_magic;
 // `Preview.beginFrameStreamIOSurface` / `publishFrameIOSurface` /
 // `endFrameStreamIOSurface` triple.
 pub const preview_iosurface_mod = preview_mode_mod.preview_iosurface;
-
-// ── Editor API (labelle-studio Play mode, Phase 3) ──
-// Wasm editor control surface: plain `export fn editor_*` symbols the
-// studio drives through emcc `-sEXPORTED_FUNCTIONS`, plus the three
-// touchpoints the assembler-generated main splices in under its
-// preview flag (`bind` / `shouldTick` / `frame`). Deliberately a lazy
-// `pub const` and NOT referenced anywhere else in the engine: a build
-// that never references `engine.editor_api` never analyzes the file,
-// so non-preview builds emit no `editor_*` symbols.
-pub const editor_api = @import("editor_api.zig");
-
-// ── Script Runtime Contract v1 (language plugins, #737) ──
-// The flat `export fn labelle_*` C-ABI surface every scripting language
-// binds (RFC-LANGUAGE-PLUGINS; header in `contract/labelle_script.h`),
-// plus the two touchpoints the assembler-generated main splices in when
-// a language plugin is attached (`bind` / `drainEvents`). Deliberately a
-// lazy `pub const` and NOT referenced anywhere else in the engine: a
-// build that never references `engine.script_contract` never analyzes
-// the file, so script-less builds emit no `labelle_*` symbols — the
-// same zero-cost gate as `editor_api` above.
-pub const script_contract = @import("script_contract.zig");
-
-// ── Plugin-command response channel (#758) ──
-// The handler-side seam of the plugin-command channel: a subscriber to
-// `engine__editor_plugin_command` calls `engine.plugin_command.respond`
-// (or `.respondFmt`) inside the synchronous dispatch to send a response
-// back to whoever issued the command — the studio's
-// `editor_plugin_command_out` (bridge v1.8) or a script's
-// `labelle_plugin_call`/`labelle_plugin_response_fetch` (contract v1.2).
-// Also home to the channel's shared constants (`max_response_len`) and
-// the dispatch `Result` type. The dispatch itself is the Game mixin
-// (`game.editorPluginCommandOut`); this namespace is what HANDLERS import.
-pub const plugin_command = @import("game/editor_command_mixin.zig");
 
 // ── Out-of-band screenshot request (labelle-cli#227) ──
 // Read by the assembler-generated `main.zig`'s frame loop after the

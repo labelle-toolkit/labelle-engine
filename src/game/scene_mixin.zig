@@ -796,8 +796,8 @@ pub fn Mixin(comptime Game: type) type {
             if (self.scenes.get(name)) |entry| {
                 // Comptime-registered scene. `loading_scene_name` is set
                 // for the duration of the loader so the JSONC bridge can
-                // resolve scene-source overrides by scene name (Play
-                // mode / editor_api).
+                // resolve scene-source overrides by scene name
+                // (`setSceneSourceOverride`).
                 {
                     self.loading_scene_name = name;
                     defer self.loading_scene_name = null;

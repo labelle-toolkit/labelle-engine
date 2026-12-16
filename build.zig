@@ -385,21 +385,21 @@ pub fn build(b: *std.Build) void {
         // command conversion, and the full `bakeUiFont` + submit/render
         // integration through a recording renderer + mock font backend.
         "test/ui_draw_list_test.zig",
-        // labelle-studio Play mode (Phase 3) — wasm editor control
-        // surface: bind/dispatch vtable, pause/step tick gating, scene
-        // digest JSON (+ truncation validity), camera override state
-        // machine, pre-bind no-op safety.
-        "test/editor_api_test.zig",
-        // Runtime scene-source override map (editor_load_scene): set →
+        // Built-in `Camera` component (#714/#723/#724/#564): seed-on-load,
+        // JSON patch, default-camera insertion, save/load, tagged slots.
+        "test/camera_component_test.zig",
+        // Runtime hot-reload Game API: named runtime animation defs
+        // (`loadAnimationDefSource`) + early `reloadPrefabSource` push.
+        "test/runtime_reload_test.zig",
+        // Runtime scene-source override map: set →
         // load consults override (loadSceneFromSource by loading scene
         // name, loadSceneFile includes by path stem); replace frees the
         // previous source.
         "test/scene_source_override_test.zig",
-        // editor_api v1.1 — `Game.setStateOwned`: game-owned copy of
-        // runtime-sourced state names (loader meta.initial_state +
-        // editor_set_state share the PR #599 UAF-safe ordering).
+        // `Game.setStateOwned`: game-owned copy of runtime-sourced state
+        // names (loader meta.initial_state, PR #599 UAF-safe ordering).
         "test/set_state_owned_test.zig",
-        // editor_reload_prefab v1.4 (#691) — bounded live-instance
+        // `Game.reloadPrefabSource` (#691) — bounded live-instance
         // refresh: declared-transient diff on roots + local_path-matched
         // children, runtime-attached survival, entity-ref preservation,
         // reference-mode override re-merge, length-gated structural edits.
@@ -421,17 +421,6 @@ pub fn build(b: *std.Build) void {
         // these cover the FPS counter and the overlay-facing surface.
         "test/frame_profiler_test.zig",
         "test/inspector_overlay_test.zig",
-        // #737 — Script Runtime Contract v1: the `labelle_*` C-ABI
-        // surface language plugins bind (RFC-LANGUAGE-PLUGINS). Covers
-        // pre-bind no-op safety, the bind/vtable dispatch for every op,
-        // component serde round-trips over the registry, name-dispatched
-        // queries, event emit-by-name, and the subscribe/drain/poll FIFO
-        // (incl. the two-arena payload lifetime).
-        "test/script_contract_test.zig",
-        // #886 — the contract's built-in set is derived from
-        // `scene.builtins.Builtin`: every tag is script-addressable
-        // (drift guard), Emitter's channel, and the shadowing rule.
-        "test/script_contract_builtins_test.zig",
         // labelle-gfx#305 Phase 2 Slice C — post-fx type re-exports
         // (engine.PostPass/PostPassKind/PostPassUniforms are the SAME
         // labelle-core types gfx re-exports, unified diamond) + the
@@ -608,7 +597,7 @@ pub fn build(b: *std.Build) void {
         if (std.mem.eql(u8, test_file, "test/position_revisions_test.zig")) b.step("test-position-revisions", "Test position revision lifecycle").dependOn(&run.step);
         test_step.dependOn(&run.step);
         if (std.mem.eql(u8, test_file, "test/component_lifecycle_test.zig")) b.step("test-component-lifecycle", "Test component writes and destruction callbacks").dependOn(&run.step);
-        for ([_][]const u8{ "test/component_lifecycle_test.zig", "test/script_contract_test.zig", "test/scene_teardown_test.zig", "test/scene_lifecycle_events_test.zig", "test/hook_delivery_contract_test.zig", "test/typed_hook_context_test.zig", "test/payload_lifetime_test.zig" }) |related| {
+        for ([_][]const u8{ "test/component_lifecycle_test.zig", "test/scene_teardown_test.zig", "test/scene_lifecycle_events_test.zig", "test/hook_delivery_contract_test.zig", "test/typed_hook_context_test.zig", "test/payload_lifetime_test.zig" }) |related| {
             if (std.mem.eql(u8, test_file, related)) component_regressions.dependOn(&run.step);
         }
         if (std.mem.startsWith(u8, test_file, "test/save_") or std.mem.eql(u8, test_file, "test/storage_serialization_test.zig")) save_regressions.dependOn(&run.step);
@@ -618,62 +607,6 @@ pub fn build(b: *std.Build) void {
         if (std.mem.eql(u8, test_file, "test/shader_material_test.zig")) b.step("test-shader-material", "Execute shader ownership and lifecycle tests").dependOn(&run.step);
         if (std.mem.startsWith(u8, test_file, "animation/test/")) legacy_animation_step.dependOn(&run.step);
     }
-
-    // `zig build bench` — the id-column (#783) host+binding
-    // micro-benchmark, forced ReleaseFast regardless of the top-level
-    // optimize so the measurement is meaningful. The MEASURED code lives
-    // in the engine module (`script_contract`), so the whole engine
-    // module graph must be ReleaseFast too — the default `core_module`/
-    // `engine_module` inherit the top-level `optimize` (Debug by
-    // default), which would silently measure Debug (#788 review). So
-    // re-derive the graph at ReleaseFast for the bench alone.
-    const bench_opt: std.lang.Optimize = .fast;
-    const core_rf = b.dependency("labelle_core", .{ .target = target, .optimize = bench_opt }).module("labelle-core");
-    const scene_rf = b.dependency("scene", .{ .target = target, .optimize = bench_opt }).module("scene");
-    const jsonc_rf = b.dependency("jsonc", .{ .target = target, .optimize = bench_opt }).module("jsonc");
-    const audio_types_rf = b.createModule(.{
-        .root_source_file = b.path("src/audio_types.zig"),
-        .target = target,
-        .optimize = bench_opt,
-    });
-    const font_types_rf = b.createModule(.{
-        .root_source_file = b.path("src/font_types.zig"),
-        .target = target,
-        .optimize = bench_opt,
-    });
-    font_types_rf.addImport("labelle-core", core_rf);
-    const engine_rf = b.createModule(.{
-        .root_source_file = b.path("src/root.zig"),
-        .target = target,
-        .optimize = bench_opt,
-        .link_libc = true,
-    });
-    engine_rf.addImport("labelle-core", core_rf);
-    engine_rf.addImport("target_features", targetFeatures(b, target));
-    engine_rf.addImport("scene", scene_rf);
-    engine_rf.addImport("jsonc", jsonc_rf);
-    const animation_rf = b.dependency("animation", .{ .target = target, .optimize = bench_opt }).module("animation");
-    engine_rf.addImport("animation", animation_rf);
-    engine_rf.addImport("audio_types", audio_types_rf);
-    engine_rf.addImport("font_types", font_types_rf);
-    if (target.result.os.tag == .macos) {
-        engine_rf.linkFramework("IOSurface", .{});
-        engine_rf.linkFramework("CoreFoundation", .{});
-    }
-    const bench_step = b.step("bench", "Run the script-contract id-column benchmark (ReleaseFast)");
-    const bench_exe = b.addExecutable(.{
-        .name = "script_contract_bench",
-        .root_module = b.createModule(.{
-            .root_source_file = b.path("test/script_contract_bench.zig"),
-            .target = target,
-            .optimize = bench_opt,
-            .imports = &.{
-                .{ .name = "labelle-core", .module = core_rf },
-                .{ .name = "engine", .module = engine_rf },
-            },
-        }),
-    });
-    bench_step.dependOn(&b.addRunArtifact(bench_exe).step);
 
     // PIE viewport macOS IOSurface frame stream (#547). The test
     // binary itself is cross-platform — on non-macOS hosts every

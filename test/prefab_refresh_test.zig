@@ -1,7 +1,6 @@
 //! Bounded live-instance prefab refresh (#691) —
 //! `jsonc/scene_loader/prefab_refresh.zig` through the public
-//! `reloadPrefabSource` seam (the same path `editor_reload_prefab`
-//! drives, minus the vtable plumbing `editor_api_test.zig` covers).
+//! `reloadPrefabSource` seam.
 //!
 //! The scope contract under test:
 //!   * `.transient` registry components declared by the prefab are
@@ -310,7 +309,7 @@ test "effective-name alias: a push whose source names an installed key refreshes
 
     const e = game.spawnPrefab("vent", .{ .x = 0, .y = 0 }).?;
 
-    // Studio pushes under the file stem, the source's `"name"` field
+    // A host pushes under the file stem, the source's `"name"` field
     // targets the installed key (RFC #561 effective naming).
     try game.reloadPrefabSource("whatever",
         \\{ "name": "vent", "components": { "Overlay": { "fps": 24.0 } } }

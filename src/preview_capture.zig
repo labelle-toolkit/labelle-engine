@@ -2,8 +2,8 @@
 //!
 //! The preview module's contract with a backend is exactly one operation:
 //! *"write the most-recently-rendered frame's pixels into this buffer"*.
-//! Every GPU API exposes that (sokol `sg.queryImagePixels`, raylib
-//! `rlReadScreenPixels`, bgfx `readTexture`, wgpu buffer-copy-from-texture,
+//! Every GPU API exposes that (raylib `rlReadScreenPixels`,
+//! bgfx `readTexture`, wgpu buffer-copy-from-texture,
 //! null backend memcpy-from-framebuffer).
 //!
 //! By collapsing every backend's preview producer down to a single

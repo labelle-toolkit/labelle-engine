@@ -9,7 +9,7 @@
 /// Mirrors the gizmo forwarding seam (`renderGizmos` → renderer's optional
 /// `renderGizmoDraws`): `drawMesh` forwards to the renderer's optional
 /// `drawMesh` (the gfx `RetainedEngine` public API, labelle-gfx#291), gated
-/// on `@hasDecl` so backends/renderers that don't declare it (raylib/sokol/
+/// on `@hasDecl` so backends/renderers that don't declare it (raylib/
 /// wgpu/sdl today, and the engine's `StubRender`) compile to a no-op. Adding
 /// it is therefore non-breaking for every existing game and backend.
 const std = @import("std");

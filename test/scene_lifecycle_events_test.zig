@@ -5,32 +5,26 @@
 //! with `event_buffer.clearRetainingCapacity()`, and both were queued a
 //! few lines in front of it. So nothing subscribed could ever see them.
 //!
-//! ## Why these tests use a SCRIPT subscriber, not just hook receivers
+//! ## Why these tests use a BUFFER-READING subscriber, not just hook receivers
 //!
 //! My first fix made both `emitEngineEventSync`, and its tests asserted
 //! delivery to a `MergeHooks` listener. That passed while the bug the
 //! ticket describes was still live: sync dispatches straight to the hook
-//! tuple and never touches `event_buffer`, so flow `OnEvent`s and
-//! language-plugin subscriptions — which read the buffer at their own
-//! drain points — still got nothing. The tests proved the mechanism I had
-//! changed rather than the consumer that was broken (#868 review).
+//! tuple and never touches `event_buffer`, so flow `OnEvent`s and any
+//! subscriber that reads the buffer at its own drain point still got
+//! nothing. The tests proved the mechanism I had changed rather than the
+//! consumer that was broken (#868 review).
 //!
-//! So these drive `script_contract`, a REAL buffer-reading subscriber:
-//! subscribe, drain to activate, transition, drain again, poll. If the
-//! events do not survive to a drain, the poll comes back empty.
-//!
-//! ## Script polling semantics, which shape the tests
-//!
-//! `labelle_event_subscribe` parks a name in a PENDING set;
-//! `drainEvents` filters the frame's buffer against the ACTIVE set and
-//! absorbs the pending set at the END. A subscription therefore takes
-//! effect for events emitted after the current tick's drain — so every
-//! test below drains ONCE to activate before the transition it measures.
+//! So these drive `BufferTap` below, a REAL buffer-reading subscriber: it
+//! copies the subscribed events out of `game.event_buffer` at a drain
+//! point (after the frame's emits, before `dispatchEvents` consumes the
+//! buffer), the way a buffer tap does. Subscribe, drain, transition,
+//! drain again, poll. If the events do not survive to a drain, the poll
+//! comes back empty.
 
 const std = @import("std");
 const testing = std.testing;
 const engine = @import("engine");
-const contract = engine.script_contract;
 
 const core = engine.core;
 const game_mod = engine.game_mod;
@@ -123,9 +117,8 @@ const Listener = struct {
     }
 };
 
-/// A real `ComponentRegistry`, not a bare struct: `script_contract`
-/// reflects over `.names` to route component calls, so the bare
-/// placeholder these tests started with does not satisfy it.
+/// A real `ComponentRegistry` with one component, kept from the original
+/// fixture.
 const Marker = struct { on: bool = false };
 const EmptyComponents = engine.ComponentRegistry(.{ .Marker = Marker });
 const AllHookPayloads = engine.MergeHookPayloads(.{
@@ -153,24 +146,49 @@ const Game = game_mod.GameConfig(
 
 fn emptyLoader(_: *Game) anyerror!void {}
 
-fn subscribe(name: []const u8) void {
-    contract.labelle_event_subscribe(name.ptr, name.len);
-}
+/// A buffer-reading event subscriber. `drain` copies every subscribed
+/// event still in `game.event_buffer` into a FIFO as `"<tag> <name>"`
+/// lines (it never consumes the buffer); `pollAll` hands them out in order.
+const BufferTap = struct {
+    subs: [4][]const u8 = undefined,
+    sub_count: usize = 0,
+    queue: std.ArrayList([]const u8) = .empty,
 
-fn poll(buf: []u8) []const u8 {
-    const n = contract.labelle_event_poll(buf.ptr, buf.len);
-    return buf[0..n];
-}
-
-/// Drain every pending event a subscriber can see, in order.
-fn pollAll(allocator: std.mem.Allocator, out: *std.ArrayList([]const u8)) !void {
-    var buf: [512]u8 = undefined;
-    while (true) {
-        const got = poll(&buf);
-        if (got.len == 0) return;
-        try out.append(allocator, try allocator.dupe(u8, got));
+    fn subscribe(self: *BufferTap, name: []const u8) void {
+        self.subs[self.sub_count] = name;
+        self.sub_count += 1;
     }
-}
+
+    fn isSubscribed(self: *const BufferTap, name: []const u8) bool {
+        for (self.subs[0..self.sub_count]) |s| {
+            if (std.mem.eql(u8, s, name)) return true;
+        }
+        return false;
+    }
+
+    fn drain(self: *BufferTap, allocator: std.mem.Allocator, game: *Game) !void {
+        for (game.event_buffer.items) |ev| {
+            switch (ev) {
+                inline else => |data, tag| {
+                    if (self.isSubscribed(@tagName(tag))) {
+                        try self.queue.append(allocator, try std.fmt.allocPrint(allocator, "{s} {s}", .{ @tagName(tag), data.name }));
+                    }
+                },
+            }
+        }
+    }
+
+    /// Move every pending line into `out`, in order. `out` takes ownership.
+    fn pollAll(self: *BufferTap, allocator: std.mem.Allocator, out: *std.ArrayList([]const u8)) !void {
+        try out.appendSlice(allocator, self.queue.items);
+        self.queue.clearRetainingCapacity();
+    }
+
+    fn deinit(self: *BufferTap, allocator: std.mem.Allocator) void {
+        for (self.queue.items) |l| allocator.free(l);
+        self.queue.deinit(allocator);
+    }
+};
 
 fn indexOfName(list: []const []const u8, name: []const u8) ?usize {
     for (list, 0..) |line, i| {
@@ -188,7 +206,7 @@ fn countName(list: []const []const u8, name: []const u8) usize {
 }
 
 pub const SCENE_LIFECYCLE_EVENTS = struct {
-    test "a SCRIPT subscriber receives both lifecycle events (#864)" {
+    test "a buffer-reading subscriber receives both lifecycle events (#864)" {
         // The regression that matters. A buffer-reading subscriber is the
         // consumer the ticket is about, and the one my first fix missed.
         const allocator = testing.allocator;
@@ -201,25 +219,24 @@ pub const SCENE_LIFECYCLE_EVENTS = struct {
         game.registerSceneSimple("first_scene", emptyLoader);
         game.registerSceneSimple("second_scene", emptyLoader);
 
-        contract.bind(&game);
-        defer contract.unbind();
-        subscribe("engine__scene_assets_acquire");
-        subscribe("engine__scene_before_reset");
-        // Subscriptions activate at the END of a drain, so this one arms
-        // them without delivering anything.
-        contract.drainEvents(&game);
+        var tap: BufferTap = .{};
+        defer tap.deinit(allocator);
+        tap.subscribe("engine__scene_assets_acquire");
+        tap.subscribe("engine__scene_before_reset");
+        // Nothing has been emitted yet, so this drain delivers nothing.
+        try tap.drain(allocator, &game);
 
         try game.setScene("first_scene");
         try game.setSceneAtomic("second_scene");
 
-        contract.drainEvents(&game);
+        try tap.drain(allocator, &game);
 
         var lines: std.ArrayList([]const u8) = .empty;
         defer {
             for (lines.items) |l| allocator.free(l);
             lines.deinit(allocator);
         }
-        try pollAll(allocator, &lines);
+        try tap.pollAll(allocator, &lines);
 
         const acq = indexOfName(lines.items, "engine__scene_assets_acquire");
         const rst = indexOfName(lines.items, "engine__scene_before_reset");
@@ -237,7 +254,7 @@ pub const SCENE_LIFECYCLE_EVENTS = struct {
         try testing.expectEqual(@as(usize, 1), countName(lines.items, "engine__scene_before_reset"));
     }
 
-    test "a script subscriber gets NOTHING from the outgoing scene's own events (#864)" {
+    test "a buffer-reading subscriber gets NOTHING from the outgoing scene's own events (#864)" {
         // The clear still does its job: events the outgoing scene queued
         // are dropped, because its entities are about to be destroyed and
         // the ids in those payloads would be dead. Moving the clear must
@@ -252,31 +269,31 @@ pub const SCENE_LIFECYCLE_EVENTS = struct {
         game.registerSceneSimple("first_scene", emptyLoader);
         game.registerSceneSimple("second_scene", emptyLoader);
 
-        contract.bind(&game);
-        defer contract.unbind();
-        subscribe("engine__scene_assets_acquire");
-        contract.drainEvents(&game);
+        var tap: BufferTap = .{};
+        defer tap.deinit(allocator);
+        tap.subscribe("engine__scene_assets_acquire");
+        try tap.drain(allocator, &game);
 
         try game.setScene("first_scene");
-        contract.drainEvents(&game);
+        try tap.drain(allocator, &game);
         var warm: std.ArrayList([]const u8) = .empty;
         defer {
             for (warm.items) |l| allocator.free(l);
             warm.deinit(allocator);
         }
-        try pollAll(allocator, &warm);
+        try tap.pollAll(allocator, &warm);
 
         // Queue an event as the outgoing scene, then transition.
         game.emit(.{ .engine__scene_assets_acquire = .{ .name = "stale_from_outgoing" } });
         try game.setScene("second_scene");
-        contract.drainEvents(&game);
+        try tap.drain(allocator, &game);
 
         var lines: std.ArrayList([]const u8) = .empty;
         defer {
             for (lines.items) |l| allocator.free(l);
             lines.deinit(allocator);
         }
-        try pollAll(allocator, &lines);
+        try tap.pollAll(allocator, &lines);
 
         for (lines.items) |line| {
             try testing.expect(std.mem.indexOf(u8, line, "stale_from_outgoing") == null);
@@ -336,33 +353,33 @@ pub const SCENE_LIFECYCLE_EVENTS = struct {
         game.registerSceneSimple("first_scene", emptyLoader);
         game.registerSceneSimple("second_scene", emptyLoader);
 
-        contract.bind(&game);
-        defer contract.unbind();
-        subscribe("engine__scene_assets_acquire");
-        subscribe("engine__scene_before_reset");
-        contract.drainEvents(&game);
+        var tap: BufferTap = .{};
+        defer tap.deinit(allocator);
+        tap.subscribe("engine__scene_assets_acquire");
+        tap.subscribe("engine__scene_before_reset");
+        try tap.drain(allocator, &game);
 
         try game.setScene("first_scene");
-        contract.drainEvents(&game);
+        try tap.drain(allocator, &game);
         var warm: std.ArrayList([]const u8) = .empty;
         defer {
             for (warm.items) |l| allocator.free(l);
             warm.deinit(allocator);
         }
-        try pollAll(allocator, &warm);
+        try tap.pollAll(allocator, &warm);
 
         try game.setSceneAtomic("second_scene");
         // The cleanup hooks really did run and really did emit — otherwise
         // this test would prove nothing about discarding their output.
         try testing.expect(cleanup.emitted > 0);
 
-        contract.drainEvents(&game);
+        try tap.drain(allocator, &game);
         var lines: std.ArrayList([]const u8) = .empty;
         defer {
             for (lines.items) |l| allocator.free(l);
             lines.deinit(allocator);
         }
-        try pollAll(allocator, &lines);
+        try tap.pollAll(allocator, &lines);
 
         // The hooks' own emission is GONE…
         for (lines.items) |line| {
@@ -382,8 +399,7 @@ pub const SCENE_LIFECYCLE_EVENTS = struct {
         // appends `*FlowEventHandler` to the `GameHooks` receiver tuple
         // (flow_scanner.zig:318-322). So a flow consumes engine events
         // through `MergeHooks` — the same dispatch this `Listener` stands
-        // in for — NOT by reading the buffer the way a language plugin
-        // does.
+        // in for — NOT by reading the buffer the way `BufferTap` does.
         //
         // Which fixes the TIMING, and the timing is the point here. A
         // BUFFERED event reaches the tuple at the drain, and the drain

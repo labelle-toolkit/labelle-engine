@@ -1,7 +1,7 @@
 //! Tests for the `FrameCapture` trait and the `publishFrame` orchestration
 //! in `src/preview_capture.zig`. Validates the backend-agnostic preview
 //! architecture end-to-end on the producer side — no real backend, no
-//! sokol, no GPU. The trait + producer chain alone should be enough to
+//! GPU. The trait + producer chain alone should be enough to
 //! get correct pixels into the SHM ring.
 
 const std = @import("std");

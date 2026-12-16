@@ -5,7 +5,7 @@
 //! for the full rationale on why this module exposes a runtime hook
 //! struct instead of importing an audio backend directly — the same
 //! dependency-boundary argument applies here. The engine crate does
-//! not depend on raylib-audio, sokol-audio, or any other concrete
+//! not depend on raylib-audio or any other concrete
 //! audio backend; the assembler injects adapters at `Game.init` time
 //! via `setBackend`.
 //!

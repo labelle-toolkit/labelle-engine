@@ -1,7 +1,7 @@
 //! Tests for the screen coordinate-space accessors (labelle-engine#852).
 //!
 //! `getMouseX`/`getMouseY` report the BACKEND's own space, and that space
-//! is not uniform across backends: bgfx / wgpu / sokol scale the cursor to
+//! is not uniform across backends: bgfx / wgpu scale the cursor to
 //! physical framebuffer pixels (2x the window on a Retina display), while
 //! raylib / SDL report logical window points. Everything a game *draws* —
 //! sprite `Position`, `drawGizmoRectScreen`, the project's declared
@@ -19,7 +19,7 @@
 //! spread:
 //!
 //!   HiDpiRenderer — a 2x framebuffer (1600x1200 physical, 800x600
-//!                   design), like bgfx / wgpu / sokol on Retina.
+//!                   design), like bgfx / wgpu on Retina.
 //!   OneToOneRenderer — a 1x framebuffer (800x600 both ways), like the
 //!                   same backends on a non-HiDPI display.
 //!   BareRenderer  — implements only the passthrough `screenToDesign`,
@@ -65,7 +65,7 @@ const MouseInput = struct {
 // ── Renderer shapes ────────────────────────────────────────────────────
 
 /// A stub renderer that DOES model the design/physical split, like the
-/// bgfx / wgpu / sokol backends. `scale` is the physical/design ratio.
+/// bgfx / wgpu backends. `scale` is the physical/design ratio.
 fn ScaledRenderer(
     comptime Entity: type,
     comptime scale: f32,

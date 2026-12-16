@@ -554,7 +554,7 @@ test "D8: Game.deinit flushes the queue once; a handler's own emit is dropped" {
 
 // ══ D9 — the generated frame shape: the drain precedes `g.tick` ═══════
 //
-// Every shipped backend template (raylib/sokol/bgfx desktop, mobile, wasm,
+// Every shipped backend template (raylib/bgfx desktop, mobile, wasm,
 // null headless) emits `{{tick_code}}` — which ENDS in `g.dispatchEvents()`
 // — immediately BEFORE `g.tick(dt)`. Verified against a real generated
 // main (`flying-platform-labelle/.labelle/bgfx_desktop/main.zig`):

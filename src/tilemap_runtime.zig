@@ -802,10 +802,9 @@ pub fn Runtime(comptime RenderImpl: type) type {
 /// warning and returns an EMPTY image, which the caller's `catch null`
 /// then degrades to a silently blank tileset. It stayed invisible because
 /// `decodeImage` returns from its pre-baked `LRGBA` fast path before
-/// `file_type` is ever read (so a baked project never reaches the strcmp),
-/// and labelle-sokol discards the argument entirely (stb_image sniffs the
-/// magic bytes) — leaving raylib + an UNBAKED tileset image as the only
-/// combination that bit.
+/// `file_type` is ever read (so a baked project never reaches the strcmp)
+/// — leaving raylib + an UNBAKED tileset image as the only combination
+/// that bit.
 ///
 /// Dotted is the IMAGE spelling across the toolkit: it is what
 /// labelle-assembler emits for atlases (`loadAtlasFromMemory(…, ".png")`)

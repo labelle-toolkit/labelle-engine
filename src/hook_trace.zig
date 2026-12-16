@@ -147,8 +147,8 @@ pub const Source = enum {
     emit,
     /// `Game.tryEmit` — buffered, fallible (#856).
     try_emit,
-    /// `Game.emitSync` — immediate, bypasses the buffer AND the
-    /// script-contract inbox (delivery contract §1).
+    /// `Game.emitSync` — immediate, bypasses the buffer and every
+    /// buffer reader (delivery contract §1).
     emit_sync,
     /// `Game.emitHook` — the engine's own closed `HookPayload`, always
     /// immediate.

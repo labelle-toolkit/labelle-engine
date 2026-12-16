@@ -5,7 +5,7 @@
 /// Mirrors the `drawMesh` seam (`mesh_mixin.zig`): each method forwards to the
 /// renderer's optional render-target op (the gfx `GfxRenderer`/`RetainedEngine`
 /// API, labelle-gfx), gated on `@hasDecl` so renderers/backends that don't
-/// declare them (raylib/sokol/wgpu/sdl today, and the engine's `StubRender`)
+/// declare them (raylib/wgpu/sdl today, and the engine's `StubRender`)
 /// compile to a no-op / INVALID. Adding it is therefore non-breaking for every
 /// existing game and backend.
 ///

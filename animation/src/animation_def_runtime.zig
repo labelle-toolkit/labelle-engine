@@ -3,9 +3,9 @@
 /// The comptime `AnimationDef` (animation/src/animation_def.zig) bakes every clip
 /// enum, `ClipMeta`, and sprite-name string into the binary — changing a
 /// frame count or speed needs a full recompile. This module parses the
-/// same `.zon` schema at RUNTIME into heap tables so a preview/editor
-/// build can reload clip data live. Release builds keep the comptime
-/// path (zero cost); this is only reached behind the preview build flag.
+/// same `.zon` schema at RUNTIME into heap tables so a host can reload
+/// clip data live. Release builds keep the comptime path (zero cost);
+/// this is only reached through explicit host calls.
 ///
 /// **Index-compatibility invariant (critical).** Clip and variant indices
 /// are assigned in the SAME order as the comptime path — clip = struct-
@@ -787,10 +787,10 @@ pub const ReloadWatcher = struct {
     }
 };
 
-// ── Named runtime-def store (editor hot-reload) ───────────────
+// ── Named runtime-def store (runtime hot-reload) ──────────────
 
 /// Runtime animation-def store for a running game — the map behind
-/// `Game.loadAnimationDefSource` / `editor_api.editor_load_animation_def`.
+/// `Game.loadAnimationDefSource`.
 /// Keys are def NAMES (the `.zon` stem, `"worker"` for
 /// `animations/worker.zon`); values are the latest parsed generation.
 ///
@@ -798,14 +798,14 @@ pub const ReloadWatcher = struct {
 /// slices may be held by live `Sprite.sprite_name` fields, and game code
 /// may hold `get()` borrows across frames; unlike `ReloadWatcher`'s
 /// host-loop protocol there is no "everyone re-resolved by end-of-frame"
-/// guarantee here — the editor can push while the sim is PAUSED
-/// (`editor_pause`), when no tick will re-resolve anything for an
-/// arbitrary number of rendered frames. Retired generations go to a
+/// guarantee here — a host can push while the sim is PAUSED, when no
+/// tick will re-resolve anything for an arbitrary number of rendered
+/// frames. Retired generations go to a
 /// graveyard freed only in `deinit`: each is a few KB of name strings and
-/// the count is bounded by editor saves per session, which buys zero
+/// the count is bounded by pushes per session, which buys zero
 /// use-after-free risk for a negligible ceiling. Release builds never
-/// construct one of these (the surface is only reached via `editor_api`
-/// / explicit host calls), so shipped games pay nothing.
+/// construct one of these (the surface is only reached via explicit
+/// host calls), so shipped games pay nothing.
 pub const RuntimeAnimDefs = struct {
     allocator: std.mem.Allocator,
     /// name → live generation. Keys are owned dupes; values are
