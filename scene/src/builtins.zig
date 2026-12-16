@@ -20,7 +20,7 @@
 //! ## Shadowing
 //!
 //! `Sprite` / `Shape` are unconditional: they win over a same-named
-//! registry entry everywhere (loader, script contract, refresh).
+//! registry entry everywhere (loader, refresh).
 //! `Tilemap` / `Camera` / `Image` / `Emitter` are *shadowable* — a
 //! project that registers its own component of that name takes
 //! precedence and the built-in branch compiles out, mirroring the

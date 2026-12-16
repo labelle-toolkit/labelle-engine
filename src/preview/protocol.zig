@@ -60,8 +60,8 @@ pub const heartbeat_interval_ms: u64 = 250;
 /// activity over the IOSurface texture, converts to surface-space
 /// coords, and ships these as JSON over the existing control channel.
 /// The game's frame loop drains them via `popInputEvent` and forwards
-/// to whatever input sink it has (sokol_imgui's `add_*_event` for the
-/// imgui plugin; the engine's `backend_input` for game-side input).
+/// to whatever input sink it has (the imgui plugin's event
+/// queue; the engine's `backend_input` for game-side input).
 pub const InputEvent = union(enum) {
     mouse_pos: struct { x: f32, y: f32 },
     mouse_button: struct { button: i32, down: bool },

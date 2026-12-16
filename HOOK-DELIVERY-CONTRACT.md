@@ -91,17 +91,17 @@ covered by `test/component_lifecycle_test.zig` and the focused
 Four ways to get a handler called. They differ in **when** — and one of them
 also differs in **who**.
 
-> ⚠️ `emitSync` is not merely a faster `emit`. The buffered path copies the
-> event into the script-contract inbox on its way through; `emitSync` bypasses
-> that tap entirely. Switching an emit to `emitSync` for latency therefore
-> **silently stops delivering it to language-script subscribers**. Choose
+> ⚠️ `emitSync` is not merely a faster `emit`. The buffered path goes through
+> `event_buffer`, where flows and any buffer-reading subscriber see it;
+> `emitSync` bypasses the buffer entirely. Switching an emit to `emitSync` for
+> latency therefore **silently stops delivering it to buffer readers**. Choose
 > `emitSync` for ordering, never as an optimisation.
 
 | Call | Timing | Reaches | Notes |
 |------|--------|---------|-------|
 | `game.emitHook(payload)` | **immediate** | hook receivers | The closed `HookPayload(Entity)` union — engine-internal lifecycle (`frame_start`, `scene_load`, `entity_created`, …). No buffer, ever. |
-| `game.emit(event)` | **buffered** — next `dispatchEvents` | hook receivers, flows, script inbox | The project's `GameEvents` union. The normal path. |
-| `game.emitSync(event)` | **immediate** | hook receivers | Same union as `emit`, bypasses the buffer. Does **not** reach the script-contract inbox tap (§2), which reads the buffer. |
+| `game.emit(event)` | **buffered** — next `dispatchEvents` | hook receivers, flows, buffer readers | The project's `GameEvents` union. The normal path. |
+| `game.emitSync(event)` | **immediate** | hook receivers | Same union as `emit`, bypasses the buffer. Does **not** reach buffer readers, which read `event_buffer` (§2). |
 | `game.emitEngineEvent("engine__x", .{…})` | **buffered** | as `emit` | Comptime-gated tolerant helper for the engine's own `Events`. Folds to a **no-op** when the project's `GameEvents` has no such variant. `emitEngineEventSync` is the immediate twin (used by the fixed-timestep phase). |
 
 `emitHook` and `emit`/`emitSync` end at the same place: the hooks receiver's
@@ -117,16 +117,10 @@ away at comptime.
 
 ## 2. Drain points — where `dispatchEvents` actually runs
 
-**Exactly one drain per generated-loop iteration that runs the SIM half, and
-it runs BEFORE `g.tick(dt)`.**
+**Exactly one drain per generated-loop iteration, and it runs BEFORE
+`g.tick(dt)`.**
 
-The qualifier is load-bearing: under editor preview (`labelle-studio` Play
-mode) a paused iteration fails `shouldTick()` and skips the whole SIM half —
-`g.dispatchEvents()` included — so **zero** drains happen while paused and the
-buffer grows unbounded (§11). "Once per frame" is true of a running sim, not of
-every iteration of the loop.
-
-Every shipped backend template (raylib/sokol/bgfx desktop, mobile, wasm, and
+Every shipped backend template (bgfx desktop, mobile, wasm, and
 the null headless runner) emits the assembler's `tick_code` — which *ends*
 in `g.dispatchEvents()` — immediately *before* `g.tick(dt)`. Verified against
 a real generated main (`flying-platform-labelle/.labelle/bgfx_desktop/main.zig`,
@@ -136,16 +130,16 @@ lines 2946–2968) and against
 ```zig
 while (running) {
     // ── SIM half ────────────────────────────────────────────────────
+    PluginSystems.frameBegin(&g, dt);      // always-run phase (#957): every frame,
+                                           // paused or not, any game state
     const scaled_dt = dt * g.time_scale;
     if (scaled_dt > 0) {
         runner.tick(&g, scaled_dt);        // Zig scripts   — they emit here
         PluginSystems.tick(&g, scaled_dt); // plugin systems — they emit here
         PluginSystems.postTick(&g, scaled_dt);
-        scripting.Controller.tick(...);    // language-script VMs (if spliced)
     }
-    engine.script_contract.drainEvents(&g); // script inbox TAP — copies, does not consume
-    g.dispatchEvents();                     // ◀── THE DRAIN
-    g.tick(dt);                             // engine lifecycle events emitted HERE
+    g.dispatchEvents();                    // ◀── THE DRAIN
+    g.tick(dt);                            // engine lifecycle events emitted HERE
     // ── RENDER half ─────────────────────────────────────────────────
     window.beginFrame(); g.render(); g.renderGizmos(); ... window.endFrame();
 }
@@ -153,6 +147,11 @@ while (running) {
 
 ### Consequences (D9)
 
+* **A plugin that emits from `frameBegin` is delivered in the SAME
+  iteration too**, by the same drain, even while the game is paused. That is
+  what lets an always-run plugin raise events (e.g. a device reconnect) in a
+  pause menu. `frameBegin` emission needs an assembler that emits the call;
+  on older generated mains the phase simply never runs.
 * **A script or plugin that emits during its own tick is delivered later in
   the SAME iteration.** Sub-frame latency. This is the common case and it
   behaves the way authors expect.
@@ -177,10 +176,6 @@ while (running) {
 ### Other drain points
 
 * **`Game.deinit`** drains exactly once, after emitting `game_deinit` (§7).
-* **Editor preview (labelle-studio Play mode)** gates the entire SIM half —
-  the drain included — on `engine.editor_api.shouldTick()`. While the editor
-  is paused **no drain happens at all** and the buffer accumulates. The
-  render half still runs.
 * **Nothing else.** `Game.render()` has no drain point. A game that never
   calls `dispatchEvents` grows `event_buffer` without bound: there is no cap,
   no eviction, and no back-pressure.
@@ -220,17 +215,13 @@ marker the return value is discarded and every receiver runs
 synchronously runs before every event `emit` queued earlier in the same
 frame. Mixing the two on one event kind produces out-of-order handler calls.
 Use `emitSync` only for leaf operations that genuinely cannot tolerate the
-buffered window. There are **three** in-tree justifications, and the list is
+buffered window. There are **two** in-tree justifications, and the list is
 meant to be exhaustive:
 
 * the surface-loss events (#820) — the GPU context dies the moment the backend
   call returns, so a buffered delivery would arrive after every handle is dead;
 * the fixed-timestep phase (#751) — flow-driven fixed systems must stay in
-  phase with the `fixed_update` hook;
-* `engine__editor_plugin_command` (`src/game/editor_command_mixin.zig`) — the
-  handler borrows host-owned command buffers and must produce a response
-  *before* the bridge call returns. Buffering it would both invalidate the
-  payload's lifetime and break the synchronous response contract.
+  phase with the `fixed_update` hook.
 
 ### Cross-frame
 
@@ -559,7 +550,7 @@ If you are reading this because CI failed that way, the fix is in
 > buffered `engine__scene_before_reset` names the scene that was torn down
 > while `current_scene_name` already reports the incoming one.
 >
-> Note this applies to FLOWS too, not only language plugins.
+> Note this applies to FLOWS too, not only buffer readers.
 > labelle-assembler lowers an `OnEvent` flow to a `FlowEventHandler` in the
 > `GameHooks` receiver tuple (`flow_scanner.zig`), so a flow consumes
 > engine events through `MergeHooks` — at the drain for a buffered event.
@@ -568,9 +559,9 @@ If you are reading this because CI failed that way, the fix is in
 >
 > **These stay buffered on purpose.** Making them `emitEngineEventSync`
 > looks like the obvious fix and is not one: sync dispatches straight to
-> the hook tuple and never touches the buffer, so flow `OnEvent`s and
-> language-plugin subscriptions — which read `event_buffer` at their own
-> drain points (§9, `script_contract`) — would still receive nothing. Sync
+> the hook tuple and never touches the buffer, so flow `OnEvent`s and other
+> buffer readers — which read `event_buffer` at their own drain points —
+> would still receive nothing. Sync
 > would have "fixed" only the consumers that already worked.
 
 ---

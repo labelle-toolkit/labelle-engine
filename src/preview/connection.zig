@@ -417,7 +417,7 @@ pub const Preview = struct {
     /// Pop the next pending input event from the editor, or `null` when
     /// the queue is empty. Game frame loops drain in a `while (...) |ev|`
     /// loop after `pollSubscription` and forward each event to their
-    /// input sinks (e.g. sokol_imgui's `add_*_event` family). #143.
+    /// input sinks (e.g. the imgui plugin's event queue). #143.
     pub fn popInputEvent(self: *Preview) ?InputEvent {
         if (self.input_count == 0) return null;
         const ev = self.input_buf[self.input_head];

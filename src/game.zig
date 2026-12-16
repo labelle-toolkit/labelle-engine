@@ -58,7 +58,6 @@ pub const RetainNode = @import("game/retain_node.zig").RetainNode;
 
 const input_events_mixin = @import("game/input_events_mixin.zig");
 const events_mixin = @import("game/events_mixin.zig");
-const editor_command_mixin = @import("game/editor_command_mixin.zig");
 const loop_mixin = @import("game/loop_mixin.zig");
 const fixed_timestep_mixin = @import("game/fixed_timestep_mixin.zig");
 const misc_mixin = @import("game/misc_mixin.zig");
@@ -262,14 +261,14 @@ pub fn GameConfigWithYAxis(
         /// Engine built-in `Camera` component — the authored / seed camera
         /// state (`zoom` + optional inert `viewport`; the camera's world
         /// center is its `Position`). Handled by dedicated built-in channels
-        /// (scene loader, seed/apply sync, digest, editor bridge) — NOT a
+        /// (scene loader, seed / JSON-patch sync, save/load) — NOT a
         /// `ComponentRegistry` component. See `src/camera.zig`.
         pub const CameraComp = camera_mod.Camera;
         /// True when the engine's built-in `Camera` feature is ACTIVE — i.e.
         /// the project did NOT register its own `Camera` in its
         /// `ComponentRegistry`. When a project registers `Camera`, every
-        /// built-in Camera channel (seed / apply-while-paused / digest / the
-        /// `editor_set_component` bridge / save-load) DEFERS to the project's
+        /// built-in Camera channel (seed / `applyCameraComponentJson` /
+        /// save-load) DEFERS to the project's
         /// component so the two never fight over the name — mirroring the
         /// scene-loader `!Components.has("Camera")` guard in
         /// `jsonc/component_apply.zig`. The `@hasDecl` guard keeps this sound
@@ -423,7 +422,6 @@ pub fn GameConfigWithYAxis(
         const SceneRuntimeMixin = scene_runtime_mixin.Mixin(Self);
         const InputEventsMixin = input_events_mixin.Mixin(Self);
         const EventsMixin = events_mixin.Mixin(Self);
-        const EditorCommandMixin = editor_command_mixin.Mixin(Self);
         const LoopMixin = loop_mixin.Mixin(Self);
         const FixedTimestepMixin = fixed_timestep_mixin.Mixin(Self);
         const MiscMixin = misc_mixin.Mixin(Self);
@@ -777,8 +775,8 @@ pub fn GameConfigWithYAxis(
         /// this is always present. `resetEcsBackend` clears it via
         /// `clearParticleSystems` (entity ids die with the ECS reset).
         particle_systems: std.AutoHashMap(Entity, *particles_mod.ParticleSystem),
-        /// Runtime scene-source overrides (labelle-studio Play mode /
-        /// `editor_api`). Keyed by scene NAME (e.g. `"main"`); the JSONC
+        /// Runtime scene-source overrides (`setSceneSourceOverride`).
+        /// Keyed by scene NAME (e.g. `"main"`); the JSONC
         /// loader consults this map BEFORE the embedded/compiled source
         /// on every load — `loadSceneFromSource` matches the name of the
         /// scene currently being loaded (`loading_scene_name`),
@@ -789,13 +787,13 @@ pub fn GameConfigWithYAxis(
         /// replacing an entry frees the previous source. See
         /// `setSceneSourceOverride` / `sceneSourceOverride`.
         scene_source_overrides: std.StringHashMap([]const u8),
-        /// Runtime animation-def overrides (labelle-studio Play mode /
-        /// `editor_api.editor_load_animation_def`, engine#672). Keyed by
+        /// Runtime animation-def overrides (`loadAnimationDefSource`,
+        /// engine#672). Keyed by
         /// def name (the `.zon` stem, `"worker"`); game code consults
         /// `runtimeAnimDef` before its comptime table. See
         /// `game/animation_runtime_mixin.zig` for the refresh convention
         /// and `RuntimeAnimDefs` for the retire-don't-free ownership
-        /// story. Empty (and cost-free) outside editor-preview hosts.
+        /// story. Empty (and cost-free) unless a host pushes a def.
         runtime_anim_defs: animation_def_runtime.RuntimeAnimDefs,
         animation_library: @import("animation").Library,
         /// Never reset with ECS/world state: recycled entity ids receive new
@@ -1048,8 +1046,7 @@ pub fn GameConfigWithYAxis(
         /// name came from a runtime-parsed source whose backing storage
         /// has a shorter lifetime than the game (RFC #596 `meta.initial_state`
         /// reads through the loader's `parse_arena`, which is freed before
-        /// the load returns; `editor_api.editor_set_state` hands in a
-        /// studio-owned wasm buffer freed right after the call). When
+        /// the load returns). When
         /// set, `game_state` aliases this slice. Freed on `deinit` and
         /// replaced (with the previous slice freed) on every
         /// `setStateOwned` call.
@@ -1312,20 +1309,6 @@ pub fn GameConfigWithYAxis(
         /// Deliver buffered game events to hooks. Called at end of frame.
         pub const dispatchEvents = EventsMixin.dispatchEvents;
 
-        /// Route a studio-issued play-time plugin editor command (the
-        /// `editor_plugin_command` bridge export, editor-contract v1.7) to its
-        /// declared handler. See `game/editor_command_mixin.zig`.
-        pub const editorPluginCommand = EditorCommandMixin.editorPluginCommand;
-
-        /// Response-aware plugin-command dispatch (#758): same routing, plus
-        /// the caller receives the (at most one) response a handler wrote via
-        /// `engine.plugin_command.respond` during the synchronous dispatch.
-        /// Backs the `editor_plugin_command_out` bridge export (v1.8) and the
-        /// script contract's `labelle_plugin_call` out-buffer (v1.2). See
-        /// `game/editor_command_mixin.zig` for the channel's semantics
-        /// (first-writer-wins, bounded, empty-folds-to-dispatched).
-        pub const editorPluginCommandOut = EditorCommandMixin.editorPluginCommandOut;
-
         // ── Debug entity guards (#419, #420) ─────────────────────
 
         pub const recordTombstone = EntityMixin.recordTombstone;
@@ -1472,7 +1455,7 @@ pub fn GameConfigWithYAxis(
         /// feeding touch / mouse coords to `cam.screenToWorld` so the
         /// math lines up with the game's design coordinate system.
         ///
-        /// Backends without a design/physical distinction (raylib) get
+        /// Backends without a design/physical distinction get
         /// a passthrough — the input is returned unchanged.
         pub const screenToDesign = MiscMixin.screenToDesign;
 
@@ -1507,8 +1490,8 @@ pub fn GameConfigWithYAxis(
         //
         //   physical — what `getMouseX/Y` and touch events report. This
         //              is the BACKEND's own space and it is not uniform:
-        //              bgfx / wgpu / sokol deliver framebuffer pixels
-        //              (2x the window on Retina), raylib / SDL deliver
+        //              bgfx / wgpu deliver framebuffer pixels
+        //              (2x the window on Retina), others deliver
         //              logical window points.
         //   design   — the project's declared `.width`/`.height` canvas,
         //              after the backend's aspect-fit / letterbox.
@@ -1623,7 +1606,7 @@ pub fn GameConfigWithYAxis(
         /// texture elsewhere (the "transport mirror") — same primitive as headless
         /// capture (labelle-bgfx#36). Opaque `u32` handles. Each forwards to the
         /// renderer's optional render-target op; a no-op / INVALID on renderers or
-        /// backends that don't declare it (bgfx today; raylib/sokol/… omit it).
+        /// backends that don't declare it (bgfx today; others omit it).
         pub const createRenderTarget = RenderTargetMixin.createRenderTarget;
         pub const beginRenderTarget = RenderTargetMixin.beginRenderTarget;
         pub const endRenderTarget = RenderTargetMixin.endRenderTarget;
@@ -1657,15 +1640,14 @@ pub fn GameConfigWithYAxis(
         /// the source's program-lifetime slice.
         pub const addEmbeddedSceneSource = MiscMixin.addEmbeddedSceneSource;
 
-        /// Runtime scene-source override map (labelle-studio Play mode /
-        /// `editor_api`) — see `game/misc_mixin.zig` for the ownership
+        /// Runtime scene-source override map — see `game/misc_mixin.zig`
+        /// for the ownership
         /// and lookup rules.
         pub const setSceneSourceOverride = MiscMixin.setSceneSourceOverride;
         pub const removeSceneSourceOverride = MiscMixin.removeSceneSourceOverride;
         pub const sceneSourceOverride = MiscMixin.sceneSourceOverride;
 
-        /// Runtime animation-def overrides (labelle-studio Play mode /
-        /// `editor_api.editor_load_animation_def`) — see
+        /// Runtime animation-def overrides — see
         /// `game/animation_runtime_mixin.zig` for the `anim_def_name`
         /// refresh convention and the fallback contract.
         pub const loadAnimationJsoncSource = AnimationRuntimeMixin.loadAnimationJsoncSource;
@@ -1679,8 +1661,7 @@ pub fn GameConfigWithYAxis(
         pub const runtimeAnimDef = AnimationRuntimeMixin.runtimeAnimDef;
         pub const refreshAnimationStates = AnimationRuntimeMixin.refreshAnimationStates;
 
-        /// Runtime prefab-definition hot-swap (labelle-studio Play mode /
-        /// `editor_api.editor_reload_prefab`) — replace-or-insert the
+        /// Runtime prefab-definition hot-swap — replace-or-insert the
         /// prefab registry entry so FUTURE spawns use the new source;
         /// existing instances keep their data. See
         /// `game/prefab_runtime_mixin.zig` for the scope contract.
@@ -1907,12 +1888,11 @@ pub fn GameConfigWithYAxis(
 
         // ── Camera component seed / sync (#714) ───────────────────
         /// Seed `getCamera()` from the authored `Camera` component (world
-        /// position + zoom). Called once after scene instantiation and every
-        /// paused frame from `editor_api.frame`. Comptime no-op on renderers
+        /// position + zoom). Called after scene instantiation and after
+        /// `loadGameState`. Comptime no-op on renderers
         /// without a settable camera. See `game/camera_mixin.zig`.
         pub const seedCameraFromComponent = CameraMixin.seedCameraFromComponent;
         /// MERGE a JSON patch into an entity's `Camera` component and re-seed.
-        /// Backs the `editor_set_component("Camera", …)` bridge export.
         pub const applyCameraComponentJson = CameraMixin.applyCameraComponentJson;
         /// Insert a default `Camera` entity into the just-instantiated ROOT
         /// tree when it declares none (labelle-engine#564). The assembler

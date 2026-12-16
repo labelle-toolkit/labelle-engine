@@ -115,12 +115,10 @@ const fake_png: []const u8 = "fake-png-bytes";
 ///     included, explicitly "the same spelling the atlas arm passes".
 ///   * the atlas arm has always emitted `".png"` into
 ///     `registerAtlasFromMemory`.
-///   * raylib is the consumer that actually READS this: `decodeImage`
-///     forwards it to `LoadImageFromMemory`, which `strcmp`s against
+///   * a backend that actually READS this forwards it from `decodeImage`
+///     to a `LoadImageFromMemory`-style decoder, which `strcmp`s against
 ///     `".png"` / `".PNG"` / … and returns an empty image for anything
 ///     else. `"png"` would be a hard decode failure on that backend.
-///     (sokol ignores the argument entirely — stb sniffs magic bytes —
-///     so it cannot catch the difference either way.)
 ///
 /// The dotless spelling IS the contract for `.sound` / `.font`, whose
 /// decoders dispatch on `"wav"` / `"ogg"` / `"ttf"`. Images and audio

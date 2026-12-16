@@ -106,8 +106,8 @@ pub const PrefabCache = struct {
     }
 
     /// Replace — or insert — the registry entry for a prefab from an
-    /// in-memory JSONC source: the labelle-studio Play-mode hot-reload
-    /// path (`editor_api.editor_reload_prefab`, studio issue #24).
+    /// in-memory JSONC source: the runtime hot-reload path
+    /// (`Game.reloadPrefabSource`).
     ///
     /// Transactional: the source is parsed and shape-checked BEFORE the
     /// registry is touched, so a malformed/half-saved file returns an
@@ -145,9 +145,8 @@ pub const PrefabCache = struct {
     /// Desktop caveat: an entry pushed for a file living in a directory
     /// `scanDir` has NOT yet walked will make that later first-time scan
     /// fail with `error.DuplicatePrefabName` (the scan treats the pushed
-    /// key as a collision). Unreachable from the studio — its wasm games
-    /// never run the filesystem scan and always boot a scene (scan done)
-    /// before any push.
+    /// key as a collision). Wasm games never run the filesystem scan, so
+    /// they cannot hit this.
     ///
     /// Returns what the live-refresh pass (#691) needs to diff
     /// generations: the key the source landed under, and the RETIRED

@@ -1,5 +1,5 @@
 //! Prefab-runtime mixin — hot-swap prefab definitions on a live game
-//! (labelle-studio Play mode, studio issue #24; the prefab analog of
+//! (runtime hot reload; the prefab analog of
 //! `game/animation_runtime_mixin.zig`).
 //!
 //! Prefab JSONC is consumed at `spawnPrefab` time: `spawnPrefabImpl`
@@ -7,7 +7,7 @@
 //! the game's `PrefabCache` on EVERY spawn. Replacing the cache entry is
 //! therefore all it takes for every *future* instantiation to use the
 //! new data — runtime `spawnPrefab`/`spawnFromPrefab` calls, scene loads
-//! that reference the prefab (including an `editor_load_scene` reload of
+//! that reference the prefab (including a scene-source-override reload of
 //! the current scene), and save/load Phase 1 re-spawns all resolve
 //! through the same registry.
 //!

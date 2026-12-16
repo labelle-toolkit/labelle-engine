@@ -1,6 +1,6 @@
 //! Guard for labelle-engine#902: the engine under `src/` must not name
 //! platforms, stores, packages or backends. Platform behaviour belongs in the
-//! platform packages (labelle-android, labelle-ios, labelle-web) and in the
+//! platform packages (labelle-android, labelle-web) and in the
 //! backends; the engine only knows backend-agnostic seams and the host OS it
 //! runs on. This is the same rule, and the same guard, as the CLI core's
 //! (labelle-cli `src/agnostic_guard_test.zig`, RFC #406), copied so the two
@@ -72,27 +72,19 @@ const allowed_files = [_][]const u8{
     "assets/catalog/engine.zig",
     "assets/catalog/tests_main_thread.zig",
     "assets/catalog/tests_surface_loss.zig",
-    "assets/loaders/audio.zig",
-    "assets/mod.zig",
     "assets/worker.zig",
     "atlas.zig",
     "controller_manager.zig",
-    "editor_api.zig",
     "game.zig",
     "game/atlas_mixin.zig",
-    "game/editor_command_mixin.zig",
     "game/game_init.zig",
-    "game/input_events_mixin.zig",
-    "game/input_mixin.zig",
     "game/lifecycle_mixin.zig",
     "game/mesh_mixin.zig",
     "game/misc_mixin.zig",
     "game/render_target_mixin.zig",
     "game/save_load/render_gate.zig",
-    "game/state_mixin.zig",
     "game/ui_kit_mixin.zig",
     "game/video_mixin.zig",
-    "input_types.zig",
     "io_helper.zig",
     "jsonc/deserializer.zig",
     "jsonc/prefab_cache.zig",
@@ -100,8 +92,6 @@ const allowed_files = [_][]const u8{
     "jsonc/scene_loader/scene_process.zig",
     "jsonc/unified_format.zig",
     "particles_tick.zig",
-    "preview/connection.zig",
-    "preview/protocol.zig",
     "preview_capture.zig",
     "root.zig",
     "screenshot_request.zig",

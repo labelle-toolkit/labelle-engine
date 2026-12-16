@@ -231,8 +231,8 @@ const fake_png: []const u8 = "fake-png-bytes";
 // review showed — it reads as a repo-wide convention it is not.
 //
 // The producer is labelle-assembler (#676, merged): both its atlas arm and
-// its `.image` arm emit `".png"`. The consumer that reads it is raylib's
-// `LoadImageFromMemory`, which `strcmp`s against `".png"` and returns an
+// its `.image` arm emit `".png"`. A consumer that reads it is a
+// `LoadImageFromMemory`-style decoder, which `strcmp`s against `".png"` and returns an
 // empty image for `"png"`. Audio and font `file_type` are the opposite —
 // `"wav"` / `"ogg"` / `"ttf"`, no dot (see `audio_file_type` /
 // `font_file_type` below), because their decoders dispatch on exactly

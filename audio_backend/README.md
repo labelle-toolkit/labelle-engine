@@ -5,8 +5,8 @@ of `labelle-engine`, mirroring the `spatial_grid` / `tilemap` / `camera`
 sub-packages inside `labelle-gfx`.
 
 Defines a comptime-validated `Backend(Impl)` wrapper and a `DecodedAudio`
-POD that concrete decoder backends (raylib-audio, sokol-audio,
-miniaudio, …) implement; `labelle-assembler` adapts the result to
+POD that concrete decoder backends (miniaudio,
+…) implement; `labelle-assembler` adapts the result to
 `labelle-engine`'s `AudioBackend` struct (`src/assets/loaders/audio.zig`)
 at codegen time.
 

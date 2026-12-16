@@ -1,12 +1,11 @@
 /// Animation-runtime mixin — runtime `AnimationDef` overrides on a live
-/// game (labelle-engine#672 driver seam, labelle-studio Play mode).
+/// game (labelle-engine#672 driver seam).
 ///
 /// The comptime `AnimationDef` path bakes clip tables into the binary;
 /// this mixin lets a host push a re-parsed `.zon` def into the RUNNING
-/// game and have live animation components pick the new numbers up. It is
-/// the engine half of the studio's `_editor_load_animation_def` hot-push
-/// (`editor_api.zig` dispatches here); a desktop host loop watching file
-/// mtimes (`ReloadWatcher`) can call the same `loadAnimationDefSource`.
+/// game and have live animation components pick the new numbers up. A host
+/// loop watching file mtimes (`ReloadWatcher`) calls
+/// `loadAnimationDefSource`.
 ///
 /// ## How live entities are found — the `anim_def_name` convention
 ///

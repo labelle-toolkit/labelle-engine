@@ -11,8 +11,8 @@
 //! Why an env var, not a CLI argv pass-through: the assembler-generated
 //! `main.zig` already owns argv parsing for `--preview-mode <host:port>`
 //! and ad-hoc game args. A new argv flag would mean either threading
-//! the parse through every generator template (raylib desktop/wasm,
-//! sokol desktop/mobile, Android) or stealing a bare positional
+//! the parse through every generator template (desktop,
+//! wasm, mobile, Android) or stealing a bare positional
 //! token that the user might also want to forward to their game.
 //! `getenv` lives outside the argv parser entirely; the template hole
 //! is one runtime branch.
@@ -21,7 +21,7 @@ const std = @import("std");
 const builtin = @import("builtin");
 
 // libc `getenv` — works on every target the assembler-generated game
-// links against (raylib, sokol, sdl all pull libc in). Zig 0.16 removed
+// links against (bgfx, sdl all pull libc in). Zig 0.16 removed
 // `std.posix.getenv` and the `std.process.Environ.getPosix` replacement
 // needs a pre-constructed `Environ` value the game's `main.zig` doesn't
 // have on hand. Calling libc directly keeps the helper self-contained.
@@ -89,14 +89,14 @@ fn getEnv(comptime name: [:0]const u8) ?[:0]const u8 {
 }
 
 pub const Request = struct {
-    /// Output path the backend writes to. Raylib's `TakeScreenshot`
-    /// picks the format from the extension (.png/.bmp/.tga), so the
-    /// CLI passes this through unchanged.
+    /// Output path the backend writes to. The CLI passes this through
+    /// unchanged; how (or whether) the extension selects the image
+    /// format is up to the backend.
     ///
     /// Pointer lifetime: program-lifetime — backed by the libc env
     /// block, which the kernel maps for the whole process. The
     /// generated `main.zig` does not free it. Sentinel-terminated so
-    /// it can be handed directly to raylib's `[*:0]` API.
+    /// it can be handed directly to a C `[*:0]` API.
     path: [:0]const u8,
 
     /// Wait this many seconds (wall-clock from the first frame the

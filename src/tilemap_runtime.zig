@@ -795,17 +795,16 @@ pub fn Runtime(comptime RenderImpl: type) type {
 /// `"tiles.png"` → `".png"`). Defaults to `".png"` when there is no
 /// extension. Caller frees.
 ///
-/// The dot is load-bearing (#835). labelle-raylib's `decodeImage` forwards
-/// this token straight to raylib's `LoadImageFromMemory`, which dispatches
-/// through a chain of `strcmp(fileType, ".png")` — WITH the dot. A dotless
-/// `"png"` matches no arm, falls out to raylib's "Data format not supported"
-/// warning and returns an EMPTY image, which the caller's `catch null`
+/// The dot is load-bearing (#835). An image backend may forward this token
+/// straight to a decoder that dispatches through a chain of
+/// `strcmp(fileType, ".png")` — WITH the dot. A dotless `"png"` matches
+/// no arm, falls out to a "Data format not supported" warning and
+/// returns an EMPTY image, which the caller's `catch null`
 /// then degrades to a silently blank tileset. It stayed invisible because
 /// `decodeImage` returns from its pre-baked `LRGBA` fast path before
-/// `file_type` is ever read (so a baked project never reaches the strcmp),
-/// and labelle-sokol discards the argument entirely (stb_image sniffs the
-/// magic bytes) — leaving raylib + an UNBAKED tileset image as the only
-/// combination that bit.
+/// `file_type` is ever read (so a baked project never reaches the strcmp)
+/// — leaving such a backend + an UNBAKED tileset image as the only combination
+/// that bit.
 ///
 /// Dotted is the IMAGE spelling across the toolkit: it is what
 /// labelle-assembler emits for atlases (`loadAtlasFromMemory(…, ".png")`)

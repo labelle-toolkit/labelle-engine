@@ -37,7 +37,7 @@ pub fn Mixin(comptime Game: type) type {
         /// feeding touch / mouse coords to `cam.screenToWorld` so the
         /// math lines up with the game's design coordinate system.
         ///
-        /// Backends without a design/physical distinction (raylib) get
+        /// Backends without a design/physical distinction get
         /// a passthrough — the input is returned unchanged.
         pub fn screenToDesign(self: *Game, px: f32, py: f32) RenderImpl.ScreenPoint {
             return self.renderer.screenToDesign(px, py);
@@ -66,9 +66,9 @@ pub fn Mixin(comptime Game: type) type {
         /// into before the backend's aspect-fit and HiDPI scale.
         ///
         /// `getMouseX`/`getMouseY` report the backend's OWN space, which
-        /// is *not* the same across backends: bgfx / wgpu / sokol deliver
+        /// is *not* the same across backends: bgfx / wgpu deliver
         /// physical framebuffer pixels (2x the window on a Retina
-        /// display), while raylib / SDL deliver logical window points.
+        /// display), while others deliver logical window points.
         /// This accessor is the portable one — it runs the backend's own
         /// `screenToDesign` (a no-op passthrough on backends with no
         /// design/physical distinction), so it lands on the same pixel a
@@ -97,7 +97,7 @@ pub fn Mixin(comptime Game: type) type {
         /// and touch events arrive in).
         ///
         /// Forwards to the renderer's `designToPhysical` when the backend
-        /// provides one (bgfx / sokol / wgpu); backends without a
+        /// provides one (bgfx / wgpu); backends without a
         /// design/physical distinction get a passthrough, matching
         /// `screenToDesign`'s own fallback so the two stay exact inverses.
         pub fn designToScreen(self: *Game, dx: f32, dy: f32) RenderImpl.ScreenPoint {
@@ -189,7 +189,7 @@ pub fn Mixin(comptime Game: type) type {
         }
 
         /// Store (or replace) a runtime scene-source override
-        /// (labelle-studio Play mode / `editor_api.editor_load_scene`).
+        /// (runtime hot reload).
         /// `name` is the scene name (e.g. `"main"`). Both key and value
         /// are copied with `self.allocator`; replacing an existing entry
         /// frees the previous source. The JSONC loader consults this map
@@ -214,8 +214,7 @@ pub fn Mixin(comptime Game: type) type {
 
         /// Remove a scene-source override previously stored under `name`
         /// (exact key only — no stem fallback), freeing both the owned
-        /// key and source copies. No-op when absent. Used by
-        /// `editor_api`'s transactional current-scene reload to roll a
+        /// key and source copies. No-op when absent. Lets a host roll a
         /// freshly-installed bad override back out.
         pub fn removeSceneSourceOverride(self: *Game, name: []const u8) void {
             if (self.scene_source_overrides.fetchRemove(name)) |kv| {

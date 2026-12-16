@@ -105,8 +105,8 @@ pub fn SceneProcess(comptime GameType: type, comptime Components: type, comptime
             // ================================================================
             const prefab_cache = try prefab_cache_mod.getOrCreatePrefabCache(game, prefab_dir);
 
-            // Runtime scene-source override (labelle-studio Play mode /
-            // editor_api). This entry point receives bytes, not a name,
+            // Runtime scene-source override (`setSceneSourceOverride`).
+            // This entry point receives bytes, not a name,
             // so the scene identity comes from `game.loading_scene_name`
             // — set by `setScene`/`setSceneAtomic`/hot-reload around the
             // registered loader call. When the editor has stored an
@@ -287,8 +287,7 @@ pub fn SceneProcess(comptime GameType: type, comptime Components: type, comptime
         /// recursively then its own entities.
         ///
         /// Source resolution: check `game.scene_source_overrides` first
-        /// (runtime overrides stored by the labelle-studio editor via
-        /// `editor_api.editor_load_scene`), then
+        /// (runtime overrides stored via `Game.setSceneSourceOverride`), then
         /// `game.embedded_scene_sources` (populated by the
         /// assembler-generated `addEmbeddedSceneSource` calls — the only
         /// mechanism that works on WASM/Android where the project
@@ -308,7 +307,7 @@ pub fn SceneProcess(comptime GameType: type, comptime Components: type, comptime
             const parse_alloc = parse_arena.allocator();
 
             const source: []const u8 = if (game.sceneSourceOverride(path)) |override|
-                // Runtime override (labelle-studio Play mode / editor_api)
+                // Runtime override (`setSceneSourceOverride`)
                 // outranks both the embedded source and the filesystem —
                 // matched by exact path first, then by the path's stem
                 // (an override stored under `"frag"` replaces

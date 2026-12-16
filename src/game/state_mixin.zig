@@ -29,9 +29,8 @@ pub fn Mixin(comptime Game: type) type {
 
         /// Set the game state from a RUNTIME-sourced name whose backing
         /// storage may not outlive the game — loader parse arenas
-        /// (RFC #596 `meta.initial_state`) and the studio editor's wasm
-        /// buffers (`editor_api.editor_set_state`) both hand in slices
-        /// that are freed right after the call, while `setState` stores
+        /// (RFC #596 `meta.initial_state`) and other runtime hosts hand in
+        /// slices that are freed right after the call, while `setState` stores
         /// its argument BY REFERENCE into `game.game_state`.
         ///
         /// Dupes onto the game allocator and stashes the owned backing

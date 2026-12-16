@@ -10,7 +10,6 @@
 //!      `TileMapRendererWith(MockBackend)` recording draw calls, and
 //!      ordered strictly after the entity (sprite) render pass.
 //!   3. Save persists ONLY `asset_name`; load rehydrates the runtime.
-//!   4. The editor scene digest reports the tilemap entity.
 //!
 //! The renderer here is a hand-rolled mock satisfying `core.RenderInterface`
 //! that additionally exposes the gfx tilemap seam (`TileMapRendererType`
@@ -39,7 +38,6 @@ const StubAudio = engine.StubAudio;
 const StubVideo = engine.StubVideo;
 const StubGui = engine.StubGui;
 const StubLogSink = engine.StubLogSink;
-const editor_api = engine.editor_api;
 
 const MockBackend = core.mock_backend.MockBackend;
 
@@ -177,7 +175,7 @@ const MockRender = struct {
     pub fn loadTextureFromMemory(self: *Self, file_type: [:0]const u8, data: []const u8) !u32 {
         _ = data;
         // #835 — keep the token verbatim so a test can pin its SPELLING.
-        // Every real image backend that reads this argument (raylib) does a
+        // A real image backend that reads this argument may do a
         // literal `strcmp` against `".png"`, dot included.
         const n = @min(file_type.len, self.last_file_type_buf.len);
         @memcpy(self.last_file_type_buf[0..n], file_type[0..n]);
@@ -356,8 +354,8 @@ test "#835: the tileset file_type handed to the backend KEEPS its leading dot" {
     const e = game.createEntity();
     game.addTilemap(e, .{ .asset_name = "level.tmx" });
 
-    // The dot is load-bearing. labelle-raylib's `decodeImage` forwards this
-    // token to raylib's `LoadImageFromMemory`, which dispatches through
+    // The dot is load-bearing. An image backend's `decodeImage` may forward
+    // this token to a decoder that dispatches through
     // `strcmp(fileType, ".png")` — WITH the dot. A dotless "png" matches no
     // arm, returns an EMPTY image, and the runtime's `catch null` degrades
     // that to a silently blank tileset. Nothing pinned the spelling before
@@ -370,7 +368,7 @@ test "#835: the file_type is lowercased, keeps a non-png extension, and defaults
     var game = G.init(testing.allocator);
     defer game.deinit();
 
-    // `.PNG` must normalise to `.png`: raylib compares against the exact
+    // `.PNG` must normalise to `.png`: such decoders compare against the exact
     // lowercase and exact uppercase spellings only, so a mixed-case `.Png`
     // would match nothing.
     try game.addEmbeddedTilemapAsset("upper.tmx", upper_ext_tmx);
@@ -594,27 +592,6 @@ test "save/load round-trips explicit layer_bindings (T3)" {
         }
         try testing.expect(found);
     }
-}
-
-test "scene digest reports the tilemap entity" {
-    const G = TilemapGame();
-    var game = G.init(testing.allocator);
-    defer game.deinit();
-    try registerFixture(&game);
-
-    const e = game.createEntity();
-    game.setPosition(e, .{ .x = 10, .y = 20 });
-    game.addTilemap(e, .{ .asset_name = "level.tmx" });
-
-    var runner = struct { ticks: u32 = 0 }{};
-    editor_api.bind(&game, &runner);
-    defer editor_api.unbind();
-
-    var buf: [4096]u8 = undefined;
-    const n = editor_api.editor_scene_digest(&buf, buf.len);
-    const digest = buf[0..n];
-
-    try testing.expect(std.mem.indexOf(u8, digest, "\"tilemap\":\"level.tmx\"") != null);
 }
 
 // A `.down` (screen-native) project — the tilemap y-flip is the identity.

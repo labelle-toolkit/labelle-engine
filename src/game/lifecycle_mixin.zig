@@ -268,10 +268,10 @@ pub fn Mixin(comptime Game: type) type {
         // ── Fullscreen ──
         //
         // The engine owns the *desired* fullscreen flag; the actual
-        // platform window call (sokol `sapp.toggleFullscreen`, raylib
-        // `ToggleFullscreen`, …) lives in the generated `main.zig` frame
-        // loop, which polls `takeFullscreenRequest()` and forwards the
-        // value to `window.setFullscreen`. Keeping the call out of the
+        // platform window call (the window backend's `setFullscreen`) lives in the
+        // generated `main.zig` frame loop, which polls
+        // `takeFullscreenRequest()` and forwards the value to
+        // `window.setFullscreen`. Keeping the call out of the
         // library is what lets the engine stay backend-agnostic — the
         // same reason `quit()` only flips `running` and lets the frame
         // loop call `window.requestQuit()`.
@@ -355,7 +355,7 @@ pub fn Mixin(comptime Game: type) type {
         //
         // Mirrors the Fullscreen split: the engine owns the *desired* vsync
         // flag; the actual swap-interval change (bgfx `reset` with/without
-        // `BGFX_RESET_VSYNC`, sokol's per-platform swap-interval call, …)
+        // `BGFX_RESET_VSYNC`, …)
         // lives in the generated `main.zig` frame loop, which polls
         // `takeVsyncRequest()` and forwards the value to `window.setVsync`.
         // Defaults ON — every backend previously hardcoded vsync on.

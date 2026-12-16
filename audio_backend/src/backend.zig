@@ -25,7 +25,7 @@ pub const DecodedAudio = struct {
 /// Creates a validated backend interface from an implementation type.
 ///
 /// The wrapper enforces the audio-loader contract — concrete decoder
-/// backends (raylib-audio, sokol-audio, miniaudio, …) implement `Impl`;
+/// backends (miniaudio, …) implement `Impl`;
 /// the assembler adapts the resulting wrapper to `labelle-engine`'s
 /// `AudioBackend` struct of function pointers at codegen time. Same shape
 /// as `labelle-gfx`'s `Backend(Impl)` for images and fonts.

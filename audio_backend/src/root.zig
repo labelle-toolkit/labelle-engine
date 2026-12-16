@@ -2,7 +2,7 @@
 //!
 //! Lives inside `labelle-engine` (mirroring the `spatial_grid` / `tilemap` /
 //! `camera` sub-packages inside `labelle-gfx`) so concrete audio backends
-//! (raylib-audio, sokol-audio, miniaudio, …) can depend on a narrow
+//! (miniaudio, …) can depend on a narrow
 //! decoder-side contract without pulling the whole engine.
 //!
 //! Runtime playback (`AudioInterface`-style) lives in `labelle-core`; this
