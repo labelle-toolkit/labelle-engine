@@ -55,8 +55,11 @@ pub const Viewport = struct {
 /// a slot the game reconfigured since (another tag, deactivated, another
 /// viewport) is the game's and is left alone.
 pub const SeedRecord = struct {
-    /// The tag the seed gave each secondary slot (index 1–3); length 0 = not
-    /// claimed. Index 0 is unused: slot 0 is never claimed, only seeded.
+    /// Which secondary slots (index 1–3) the seed claimed. Kept apart from
+    /// the tag, which may be empty. Index 0 is unused: slot 0 is never
+    /// claimed, only seeded.
+    claimed: [4]bool = @splat(false),
+    /// The tag the seed gave each claimed slot.
     tag_buf: [4][tag_capacity]u8 = undefined,
     tag_len: [4]u8 = .{ 0, 0, 0, 0 },
     /// The viewport the seed applied to slot 0, if it applied one.
@@ -66,10 +69,11 @@ pub const SeedRecord = struct {
         const n = @min(tag.len, tag_capacity);
         @memcpy(self.tag_buf[slot][0..n], tag[0..n]);
         self.tag_len[slot] = @intCast(n);
+        self.claimed[slot] = true;
     }
 
     pub fn claimedTag(self: *const SeedRecord, slot: u2) ?[]const u8 {
-        if (self.tag_len[slot] == 0) return null;
+        if (!self.claimed[slot]) return null;
         return self.tag_buf[slot][0..self.tag_len[slot]];
     }
 };

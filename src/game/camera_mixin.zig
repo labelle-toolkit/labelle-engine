@@ -348,8 +348,10 @@ pub fn Mixin(comptime Game: type) type {
             // An explicit `"viewport": null` on the main camera clears slot
             // 0 back to fullscreen, even a viewport the game set itself: the
             // seed alone keeps a game-set viewport when none is authored.
+            // Not when the main camera that won the seed authored a viewport
+            // (a patched duplicate `"main"` is ignored by the seed).
             if (comptime camera_mod.hasSettableCamera(Game) and Game.camera_is_builtin and camera_mod.hasTaggedCameraManager(Game)) {
-                if (clear_viewport and std.mem.eql(u8, comp.tagSlice(), "main")) {
+                if (clear_viewport and std.mem.eql(u8, comp.tagSlice(), "main") and self.active_world.camera_seed.viewport0 == null) {
                     seedCameraViewport(self.getCameraManager().getCamera(0), null);
                 }
             }

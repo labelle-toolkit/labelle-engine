@@ -832,9 +832,9 @@ pub fn Mixin(comptime Game: type) type {
             // components (camera-bound layers, #723/#724). Without this a save
             // that authored a tagged secondary camera comes back with its
             // component reattached but no live camera slot bound — the layers
-            // it drives would fall back to the main camera. `reset-then-seed`
-            // also clears any stale secondary slot the pre-load scene left
-            // active. Comptime no-op on camera-less / project-Camera builds.
+            // it drives would fall back to the main camera. The seed
+            // first releases the secondary slots the previous seed claimed
+            // and still holds (#965), so a stale one does not stay active. Comptime no-op on camera-less / project-Camera builds.
             self.seedCameraFromComponent();
         }
     };

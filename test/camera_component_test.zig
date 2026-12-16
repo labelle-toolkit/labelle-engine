@@ -726,7 +726,7 @@ test "camera multi-seed: main → slot 0; secondary tags claim slots 1..3 (reset
     try testing.expect(!mgr.isActive(3));
 }
 
-test "camera reseed: a removed secondary camera releases its slot's slot" {
+test "camera reseed: a removed secondary camera releases its slot" {
     var game = CameraTestGame.init(testing.allocator);
     defer game.deinit();
 
@@ -840,6 +840,46 @@ test "camera reseed: scene A's seeded slot does not take down scene B's manual s
     try game.setScene("b");
     try testing.expect(mgr.isActive(1));
     try testing.expect(mgr.cameras[1].hasTag("main"));
+}
+
+test "camera reseed: a Camera with an empty tag still releases its slot (#965)" {
+    var game = CameraTestGame.init(testing.allocator);
+    defer game.deinit();
+
+    const ent = game.createEntity();
+    game.setPosition(ent, .{ .x = 1, .y = 2 });
+    var cam = engine.Camera{};
+    cam.setTagSlice("");
+    game.addComponent(ent, cam);
+    game.seedCameraFromComponent();
+    game.seedCameraFromComponent();
+    const mgr = game.getCameraManager();
+    try testing.expect(mgr.isActive(1));
+    try testing.expect(!mgr.isActive(2));
+
+    game.destroyEntity(ent);
+    game.seedCameraFromComponent();
+    try testing.expect(!mgr.isActive(1));
+    try testing.expect(!mgr.isActive(2));
+}
+
+test "camera patch: a null viewport on an ignored duplicate main keeps the winner's viewport (#965)" {
+    var game = CameraTestGame.init(testing.allocator);
+    defer game.deinit();
+    const cam0 = &game.getCameraManager().cameras[0];
+
+    const first = game.createEntity();
+    game.setPosition(first, .{ .x = 0, .y = 0 });
+    game.addComponent(first, engine.Camera{ .viewport = .{ .x = 0, .y = 0, .width = 320, .height = 240 } });
+    const dup = game.createEntity();
+    game.setPosition(dup, .{ .x = 0, .y = 0 });
+    game.addComponent(dup, engine.Camera{});
+    game.seedCameraFromComponent();
+    try testing.expectEqual(@as(i32, 320), cam0.screen_viewport.?.width);
+
+    try game.applyCameraComponentJson(dup, "{\"viewport\": null}");
+    try testing.expect(cam0.screen_viewport != null);
+    try testing.expectEqual(@as(i32, 320), cam0.screen_viewport.?.width);
 }
 
 test "camera reseed: a seeded slot the game reconfigured is kept (#965)" {
