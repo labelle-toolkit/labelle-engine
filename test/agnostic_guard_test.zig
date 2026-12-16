@@ -1,6 +1,6 @@
 //! Guard for labelle-engine#902: the engine under `src/` must not name
 //! platforms, stores, packages or backends. Platform behaviour belongs in the
-//! platform packages (labelle-android, labelle-ios, labelle-web) and in the
+//! platform packages (labelle-android, labelle-web) and in the
 //! backends; the engine only knows backend-agnostic seams and the host OS it
 //! runs on. This is the same rule, and the same guard, as the CLI core's
 //! (labelle-cli `src/agnostic_guard_test.zig`, RFC #406), copied so the two
