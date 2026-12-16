@@ -47,7 +47,7 @@ It needs no tooling, and existing artifacts are not rewritten.
 
 | Field | Content | Why it matters |
 |---|---|---|
-| `engine_rev` | Full git SHA of labelle-engine, plus `dirty` if there are uncommitted changes. For an A/B, give both the base and head SHAs. | Pins the code being measured. |
+| `engine_rev` | Full git SHA of labelle-engine, plus `dirty` if there are uncommitted changes. For an A/B, give both the base and head SHAs. Prefer a clean checkout; if the run was dirty, commit the diff (`git diff` plus any untracked inputs the run needs) next to the results so the measured code can be rebuilt. | Pins the code being measured. |
 | `deps` | Revisions or versions of any other repos involved, such as labelle-core or the game under test (e.g. the Flying Platform SHA). Also the `build.zig.zon` hashes if they differ from the engine rev's lockfile. | WASM/game investigations measure more than this repo. |
 | `toolchain` | `zig version` output, plus any other compilers or linkers used (e.g. emsdk version). | Results differ between Zig releases. |
 | `build` | Optimisation mode (`-Doptimize=` / `-O`), target triple / `-mcpu`, strip flag, `-j` value. | The #858 Debug-vs-ReleaseFast correction shows how much this matters. |
@@ -74,6 +74,13 @@ These follow the existing layout. No new top-level directories are added.
 - **Conclusions** go in the RFC/doc or PR that makes the claim. Each
   results table is followed by its evidence block, or a link to the
   `ENVIRONMENT.md`.
+- **Sanitise before committing.** Some existing tools write local
+  identifiers into their raw output (e.g. `profile_run.py` takes a `cwd`
+  argument and `save_serializer_profile/measure.py` records process
+  `argv`, which can include absolute toolchain paths). Replace user names
+  and absolute paths with the same variables used in `commands`
+  (`$ZIG`, `$FP_CHECKOUT`, ...) before committing, keeping the numbers
+  unchanged.
 - **Large artifacts** (binaries, multi-MB time reports) are not
   committed. Record the command that regenerates them and, where useful,
   their size and SHA-256.
@@ -100,7 +107,7 @@ doing so. They only need to say which psutil field they report.
 > **Illustrative template.** Every `<…>` is a placeholder. None of this is
 > a real measurement.
 
-```markdown
+````markdown
 #### Evidence
 - engine_rev: base `<sha>` → head `<sha>` (clean)
 - deps: labelle-core `<sha|version>`; game `<repo>@<sha>` (if any)
@@ -118,7 +125,7 @@ doing so. They only need to say which psutil field they report.
 - metrics: wall `<s>`; peak memory `<value>` via `<tool + field>`; `<other metric + unit>`
 - artifacts: `tools/<investigation>/results/<variant>/` (regenerate: `<command>`)
 - notes: `<caveats>`
-```
+````
 
 ## 4. Alternatives considered
 
