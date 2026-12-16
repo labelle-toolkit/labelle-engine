@@ -47,7 +47,7 @@ It needs no tooling, and existing artifacts are not rewritten.
 
 | Field | Content | Why it matters |
 |---|---|---|
-| `engine_rev` | Full git SHA of labelle-engine, plus `dirty` if there are uncommitted changes. For an A/B, give both the base and head SHAs. Prefer a clean checkout; if the run was dirty, commit the diff (`git diff` plus any untracked inputs the run needs) next to the results so the measured code can be rebuilt. | Pins the code being measured. |
+| `engine_rev` | Full git SHA of labelle-engine, plus `dirty` if there are uncommitted changes. For an A/B, give both the base and head SHAs. Prefer a clean checkout; if the run was dirty, commit the diff (`git diff` plus any untracked inputs the run needs) next to the results so the measured code can be rebuilt. Check the retained diff and inputs for secrets (tokens, keys, credentials) first; if one cannot be removed without changing the workload, rerun from a clean checkout with safe inputs instead. | Pins the code being measured. |
 | `deps` | Revisions or versions of any other repos involved, such as labelle-core or the game under test (e.g. the Flying Platform SHA). Also the `build.zig.zon` hashes if they differ from the engine rev's lockfile. | WASM/game investigations measure more than this repo. |
 | `toolchain` | `zig version` output, plus any other compilers or linkers used (e.g. emsdk version). | Results differ between Zig releases. |
 | `build` | Optimisation mode (`-Doptimize=` / `-O`), target triple / `-mcpu`, strip flag, `-j` value. | The #858 Debug-vs-ReleaseFast correction shows how much this matters. |
@@ -80,7 +80,8 @@ These follow the existing layout. No new top-level directories are added.
   `argv`, which can include absolute toolchain paths). Replace user names
   and absolute paths with the same variables used in `commands`
   (`$ZIG`, `$FP_CHECKOUT`, ...) before committing, keeping the numbers
-  unchanged.
+  unchanged. Strip any secrets (tokens, keys, credentials) from logs,
+  retained diffs and inputs as well.
 - **Large artifacts** (binaries, multi-MB time reports) are not
   committed. Record the command that regenerates them and, where useful,
   their size and SHA-256.
