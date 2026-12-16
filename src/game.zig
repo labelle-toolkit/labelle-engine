@@ -2009,6 +2009,7 @@ pub fn GameConfigWithYAxis(
         pub const isAtlasLoaded = AtlasMixin.isAtlasLoaded;
         pub const getTextureManager = AtlasMixin.getTextureManager;
         pub const findSprite = AtlasMixin.findSprite;
+        pub const markUiAtlas = AtlasMixin.markUiAtlas;
         pub const findSpriteCached = AtlasMixin.findSpriteCached;
         pub const unloadAtlas = AtlasMixin.unloadAtlas;
 

@@ -209,6 +209,9 @@ pub fn build(b: *std.Build) void {
         // seam where a parsed-but-unread `spriteSourceSize` silently
         // became a per-frame positional error.
         "test/atlas_source_rect_test.zig",
+        // #962 — world sprite lookups skip UI (theme) atlases, so a theme
+        // frame never shadows a world sprite of the same name.
+        "test/ui_atlas_scope_test.zig",
         "test/save_policy_test.zig",
         "test/storage_serialization_test.zig",
         "test/save_load_mixin_test.zig",

@@ -978,9 +978,17 @@ pub fn Mixin(comptime Game: type) type {
             return &self.atlas_manager;
         }
 
-        /// Look up a sprite by name across all loaded atlases (uncached).
+        /// Look up a world sprite by name across the loaded atlases, except
+        /// the UI atlases (`markUiAtlas`) (uncached).
         pub fn findSprite(self: *const Game, sprite_name: []const u8) ?atlas_mod.FindSpriteResult {
             return self.atlas_manager.findSprite(sprite_name);
+        }
+
+        /// Register an atlas as a UI atlas (a UI-kit theme): world sprites
+        /// never resolve to its frames, UI frames resolve to it first
+        /// (engine#962). See `TextureManager.markUiAtlas`.
+        pub fn markUiAtlas(self: *Game, name: []const u8) !void {
+            try self.atlas_manager.markUiAtlas(name);
         }
 
         /// Look up a sprite for an entity using the per-entity cache.
