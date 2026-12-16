@@ -4,7 +4,7 @@
 //! These are backend-agnostic data types — the actual input reading
 //! is done via InputInterface(Impl) from labelle-core.
 
-/// Keyboard key codes (compatible with raylib key codes)
+/// Keyboard key codes (the engine's fixed numbering; values are ABI)
 pub const KeyboardKey = enum(c_int) {
     key_null = 0,
     // Alphanumeric keys
@@ -149,7 +149,7 @@ pub const Touch = struct {
     phase: TouchPhase = .ended,
 };
 
-/// Gamepad button codes (compatible with raylib gamepad buttons)
+/// Gamepad button codes (the engine's fixed numbering; values are ABI)
 pub const GamepadButton = enum(c_int) {
     unknown = 0,
     left_face_up = 1,
@@ -171,7 +171,7 @@ pub const GamepadButton = enum(c_int) {
     right_thumb = 17,
 };
 
-/// Gamepad axis codes (compatible with raylib gamepad axes)
+/// Gamepad axis codes (the engine's fixed numbering; values are ABI)
 pub const GamepadAxis = enum(c_int) {
     left_x = 0,
     left_y = 1,

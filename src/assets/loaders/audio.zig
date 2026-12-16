@@ -5,7 +5,7 @@
 //! for the full rationale on why this module exposes a runtime hook
 //! struct instead of importing an audio backend directly — the same
 //! dependency-boundary argument applies here. The engine crate does
-//! not depend on raylib-audio or any other concrete
+//! not depend on any concrete
 //! audio backend; the assembler injects adapters at `Game.init` time
 //! via `setBackend`.
 //!
@@ -67,8 +67,8 @@ pub const DecodedAudio = struct {
 };
 
 /// Runtime backend hook. The assembler fills this in at `Game.init`
-/// by calling `setBackend` with adapters that forward to e.g.
-/// raylib-audio's `LoadSoundFromWave` / `UnloadSound` (via the
+/// by calling `setBackend` with adapters that forward to the
+/// chosen audio backend's load / unload calls (via the
 /// backend's `dr_wav` / `stb_vorbis` decoders). Tests inject a mock
 /// the same way — see `test/audio_loader_test.zig`.
 pub const AudioBackend = struct {

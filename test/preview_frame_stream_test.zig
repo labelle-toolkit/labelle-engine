@@ -4,8 +4,8 @@
 //! end-to-end by spinning up an in-test `preview_shm.Consumer`
 //! against the SHM region the engine allocates.
 //!
-//! The actual PBO → CPU readback lives in each backend (raylib,
-//! bgfx, …); this file covers only the engine-side API. PoC end-
+//! The actual PBO → CPU readback lives in each backend (bgfx,
+//! wgpu, …); this file covers only the engine-side API. PoC end-
 //! to-end with a real GL producer is in
 //! `imgui-preview-poc/src/{game,editor}.zig`.
 

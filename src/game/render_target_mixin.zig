@@ -5,7 +5,7 @@
 /// Mirrors the `drawMesh` seam (`mesh_mixin.zig`): each method forwards to the
 /// renderer's optional render-target op (the gfx `GfxRenderer`/`RetainedEngine`
 /// API, labelle-gfx), gated on `@hasDecl` so renderers/backends that don't
-/// declare them (raylib/wgpu/sdl today, and the engine's `StubRender`)
+/// declare them (wgpu/sdl today, and the engine's `StubRender`)
 /// compile to a no-op / INVALID. Adding it is therefore non-breaking for every
 /// existing game and backend.
 ///
@@ -55,8 +55,7 @@ pub fn Mixin(comptime Game: type) type {
         ///
         /// Coordinates are SCREEN space — top-left origin, Y-down, in pixels — NOT
         /// world/`y_axis` space and not camera-transformed: compositing a render
-        /// target is a screen operation (a mirror panel / minimap / HUD element),
-        /// like raylib's `DrawTextureRec` of a `RenderTexture2D`.
+        /// target is a screen operation (a mirror panel / minimap / HUD element).
         pub fn drawRenderTarget(self: *Game, id: u32, x: f32, y: f32, width: f32, height: f32, r: u8, g: u8, b: u8, a: u8) void {
             if (id == INVALID_RENDER_TARGET) return;
             const Renderer = @TypeOf(self.renderer.*);

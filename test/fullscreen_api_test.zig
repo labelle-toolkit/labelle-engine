@@ -5,7 +5,7 @@
 //! The engine holds only the *desired* fullscreen flag; the generated
 //! `main.zig` frame loop drains `takeFullscreenRequest()` and forwards a
 //! non-null result to the window backend (`window.setFullscreen` in
-//! backends/{raylib,bgfx}/src/window.zig). That keeps the library
+//! each backend's src/window.zig). That keeps the library
 //! backend-agnostic — same split as `quit()`/`isRunning()`/`requestQuit`.
 //!
 //! These tests cover the flag + one-shot-drain semantics in isolation,

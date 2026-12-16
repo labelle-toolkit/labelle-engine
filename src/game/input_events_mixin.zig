@@ -96,7 +96,7 @@ pub fn Mixin(comptime Game: type) type {
         /// the matching engine events into the buffer. Every query goes
         /// through `Game.Input` (the backend-agnostic wrapper) — never a
         /// backend's native API — which is what keeps this portable
-        /// across raylib / bgfx / SDL. Called from `tick` while input
+        /// across backends. Called from `tick` while input
         /// state is still current. The events it buffers drain on the
         /// NEXT loop iteration, not this one: the generated loop runs
         /// `g.dispatchEvents()` BEFORE `g.tick(dt)`, and this scan runs

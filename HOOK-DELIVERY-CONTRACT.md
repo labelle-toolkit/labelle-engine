@@ -120,7 +120,7 @@ away at comptime.
 **Exactly one drain per generated-loop iteration, and it runs BEFORE
 `g.tick(dt)`.**
 
-Every shipped backend template (raylib/bgfx desktop, mobile, wasm, and
+Every shipped backend template (bgfx desktop, mobile, wasm, and
 the null headless runner) emits the assembler's `tick_code` — which *ends*
 in `g.dispatchEvents()` — immediately *before* `g.tick(dt)`. Verified against
 a real generated main (`flying-platform-labelle/.labelle/bgfx_desktop/main.zig`,

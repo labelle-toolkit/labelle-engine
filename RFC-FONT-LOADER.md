@@ -37,7 +37,7 @@ This RFC closes the loader-side gap: a real `decodeFont` / `uploadFontAtlas` / `
 
 Single-header C decoder, statically linked into the backend:
 
-- **TTF / OTF** → `stb_truetype` (Sean Barrett, public domain, single header, the standard pick across the single-header ecosystem and what raylib's `LoadFont` already wraps).
+- **TTF / OTF** → `stb_truetype` (Sean Barrett, public domain, single header, the standard pick across the single-header ecosystem).
 
 Both extensions dispatch to the same decoder path:
 
@@ -335,7 +335,7 @@ This is small enough to land in the same PR set as the loader. Anything bigger (
 - **Bake params plumbing**: assert two registrations of the same path with different `pixel_height` produce two entries with different `.ready` resources, and that the worker received the right params via the §7 `WorkRequest` extension.
 - **Integration**: extend `test/asset_catalog_test.zig` with a three-type scene manifest (image + audio + font). Proves all three `DecodedPayload` variants thread through without collision.
 - **Failure path**: malformed bytes → `decode` returns `error.CorruptTTF` → pump transitions to `.failed` → `setScene` consults `asset_failure_policy` (#444 wiring, unchanged).
-- **No real TTF bytes in the engine test** — those come in the backend-side tests (e.g. raylib-font) where `stb_truetype` is actually linked.
+- **No real TTF bytes in the engine test** — those come in the backend-side tests (e.g. a backend's font adapter) where `stb_truetype` is actually linked.
 
 ### 11. Migration / compatibility
 
@@ -350,7 +350,7 @@ Four landable commits, each green.
 1. **Engine side — types + vtable.** Add `src/font_types.zig` (`FontId`). Flesh out `DecodedPayload.font` / `UploadedResource.font` to real types in `src/assets/loader.zig`. Add `Glyph` / `CodepointEntry` / `KernPair` / `FontBakeParams` to `src/assets/loaders/font.zig`. Replace the three stubs with real vtable bodies + module-level backend slot + `setBackend` / `clearBackend`. Add `WorkRequest.params` pass-through (§7). Add the unit test with a mock backend. CI green because no real `stb_truetype` links — the backend hook is test-injected.
 2. **Engine side — GUI hook-up.** Add `font: ?[]const u8` to `gui_types.Label`. Wire the GUI mixin to resolve the asset and pass `FontId` to the backend text-draw call when set. Default-font path unchanged.
 3. **Assembler side — file-type dispatch + codegen.** Assembler recognises `.ttf` / `.otf` extensions, reads per-resource `.font = .{ ... }` blocks from `project.labelle`, emits `catalog.registerFont(name, ext, bytes, params)` calls in generated `main.zig`. Unsupported extensions become a generate-time error. This PR is engine-unaware; it just plugs the right arguments into existing catalog calls.
-4. **Backend side — raylib-font adapter.** Each backend pulls `stb_truetype`, implements `decodeFont` via `stbtt_BakeFontBitmap` (or `stbtt_PackBegin` for better packing), registers via `font_loader.setBackend`. One PR per backend. Third-party backends can follow at their own pace — the engine ships with `FontBackendNotSet` as a legitimate early state for backends that haven't wired the hook yet.
+4. **Backend side — per-backend font adapter.** Each backend pulls `stb_truetype`, implements `decodeFont` via `stbtt_BakeFontBitmap` (or `stbtt_PackBegin` for better packing), registers via `font_loader.setBackend`. One PR per backend. Third-party backends can follow at their own pace — the engine ships with `FontBackendNotSet` as a legitimate early state for backends that haven't wired the hook yet.
 
 Steps 1 + 3 are the loader; step 2 is the minimum GUI surface so the loader is observably useful; step 4 is the per-backend wiring. The audio RFC (#447) lands in three steps because audio doesn't need the GUI hook.
 
@@ -358,7 +358,7 @@ Steps 1 + 3 are the loader; step 2 is the minimum GUI surface so the loader is o
 
 1. **Bitmap vs SDF / MSDF atlases.** Plain 8-bit bitmaps are the v1 pick — `stbtt_BakeFontBitmap` is one function call. SDF gives clean scaling and rotation but adds either a build-time tool (`msdf-atlas-gen`) or a runtime distance-transform pass. Proposal: ship bitmap, file a follow-up that adds `.font_kind = .sdf` to `FontBakeParams` once a real use case appears.
 
-2. **Default glyph range.** ASCII 32–126 covers FP and most of FP's labels. Latin-1 (32–255) adds ~128 glyphs with a negligible atlas cost and would be a friendlier default for European projects. Picking ASCII because (a) it matches what backends like raylib's `LoadFont` already use, (b) it keeps the default atlas at 512×512 even at 48 px, (c) opting in to Latin-1 is one line in `project.labelle`. Easy to revisit.
+2. **Default glyph range.** ASCII 32–126 covers FP and most of FP's labels. Latin-1 (32–255) adds ~128 glyphs with a negligible atlas cost and would be a friendlier default for European projects. Picking ASCII because (a) it matches the conventional default of common bitmap-font loaders, (b) it keeps the default atlas at 512×512 even at 48 px, (c) opting in to Latin-1 is one line in `project.labelle`. Easy to revisit.
 
 3. **Cache key shape.** Two `registerFont` calls with the same TTF path but different `pixel_height` are two entries today (different `name`). If two scenes both want `(m5x7.ttf, 16 px)` and declare different names for it, that's two atlases for the same bake — wasteful. Options:
    - **a.** Document the footgun, leave it to the project author. (Current proposal.)
