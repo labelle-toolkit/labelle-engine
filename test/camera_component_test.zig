@@ -124,8 +124,17 @@ const CamCameraManager = struct {
 /// seam (as `GfxRendererWith` exposes it: `CameraType`/`CameraManagerType` +
 /// `getCamera`/`getCameraManager`).
 fn CamRender(comptime Entity: type) type {
+    return CamRenderWith(Entity, void);
+}
+
+/// `CamRender` with a render-layer enum (`Layer`), so the seed can check
+/// camera tags against the layers' `.camera` bindings (#964). `void` keeps
+/// the vocabulary check off, as on a layer-less renderer.
+fn CamRenderWith(comptime Entity: type, comptime LayerT: type) type {
     return struct {
         const Self = @This();
+
+        pub const Layer = LayerT;
 
         pub const Sprite = struct {
             sprite_name: []const u8 = "",
@@ -211,6 +220,61 @@ const CameraTestGame = engine.GameConfig(
     &.{},
     void,
 );
+
+/// Layers whose `.camera` bindings make the tag vocabulary checkable: the
+/// world stack (implicit `"main"`) and a layer bound to `sky_parallax`.
+const BoundLayer = enum {
+    world,
+    sky,
+
+    pub fn config(self: BoundLayer) struct { space: enum { world, screen }, camera: ?[]const u8 } {
+        return switch (self) {
+            .world => .{ .space = .world, .camera = null },
+            .sky => .{ .space = .world, .camera = "sky_parallax" },
+        };
+    }
+};
+
+const BoundLayerGame = engine.GameConfig(
+    CamRenderWith(CamMockEcs.Entity, BoundLayer),
+    CamMockEcs,
+    engine.input_mod.StubInput,
+    engine.audio_mod.StubAudio,
+    engine.StubVideo,
+    engine.gui_mod.StubGui,
+    void,
+    core.StubLogSink,
+    EmptyComponents,
+    &.{},
+    void,
+);
+
+test "camera seed: out-of-vocabulary tags claim no slot ahead of a layer-bound camera (#964)" {
+    var game = BoundLayerGame.init(testing.allocator);
+    defer game.deinit();
+
+    // Three stray tags first (no layer binds them), then the one camera a
+    // layer is bound to. Before #964 the strays took slots 1–3.
+    for ([_][]const u8{ "typo_a", "typo_b", "typo_c", "sky_parallax" }) |tag| {
+        const ent = game.createEntity();
+        game.setPosition(ent, .{ .x = 0, .y = 0 });
+        var cam = engine.Camera{};
+        cam.setTagSlice(tag);
+        game.addComponent(ent, cam);
+    }
+    game.seedCameraFromComponent();
+
+    const mgr = game.getCameraManager();
+    try testing.expect(mgr.findByTag("sky_parallax") != null);
+    for ([_][]const u8{ "typo_a", "typo_b", "typo_c" }) |tag| {
+        try testing.expect(mgr.findByTag(tag) == null);
+    }
+    var active: usize = 0;
+    for (1..4) |i| {
+        if (mgr.isActive(@intCast(i))) active += 1;
+    }
+    try testing.expectEqual(@as(usize, 1), active);
+}
 
 /// A project that registers its OWN `Camera` in its ComponentRegistry — the
 /// engine built-in Camera feature must DEFER to it (finding #1).

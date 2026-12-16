@@ -109,10 +109,13 @@ pub fn Mixin(comptime Game: type) type {
                 const wp = self.getWorldPosition(ent);
                 const tag = cam.tagSlice();
 
-                // Warn once on a tag no layer binds (comptime vocabulary).
+                // A tag no layer binds (comptime vocabulary) warns once and
+                // claims no slot (#964): a stray or misspelled tag seen first
+                // must not take a secondary slot from a layer-bound camera.
                 if (comptime tagVocabularyCheckable()) {
                     if (!tagInVocabulary(tag)) {
-                        warnOnce(self, &warned_unknown_tag, "camera tag '{s}' is bound by no layer", .{tag});
+                        warnOnce(self, &warned_unknown_tag, "camera tag '{s}' is bound by no layer; it gets no camera slot", .{tag});
+                        continue;
                     }
                 }
 
