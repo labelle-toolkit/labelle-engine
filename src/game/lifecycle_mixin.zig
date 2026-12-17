@@ -121,6 +121,7 @@ pub fn Mixin(comptime Game: type) type {
             if (self.reverse_index) |*ri| ri.deinit();
             for (self.inferred_manifests.items) |*m| m.deinit();
             self.inferred_manifests.deinit(self.allocator);
+            self.inferred_versions.deinit(self.allocator);
             // Free duplicated keys; values are program-lifetime @embedFile
             // borrows so they aren't owned by this map.
             var emb_iter = self.embedded_scene_sources.iterator();

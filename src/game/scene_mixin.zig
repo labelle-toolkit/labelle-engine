@@ -64,13 +64,27 @@ fn collectAllRegisteredAssetNames(allocator: std.mem.Allocator, catalog: anytype
 /// not be the thing that turns a shipping game into a crash. Built once and
 /// reused; steady-state cost is zero for games that declare every manifest.
 ///
+/// Atlases marked as UI atlases (`markUiAtlas`, #962) are left out, as
+/// `findSprite` leaves them out: inference must not acquire a theme bundle for
+/// a world sprite that `findSprite` would then not draw from (#976).
+///
+/// The index is keyed on `atlas_manager.version`: any atlas change since it
+/// was built (a load, an unload, a UI mark, also through
+/// `getTextureManager()`) rebuilds it, and scenes inferred from the old index
+/// infer again on their next load (`forgetStaleInferences`).
+///
 /// Standalone images (`Image` component, #568) are a documented gap here:
 /// they are not currently enumerable from a single runtime registry the way
 /// atlas sprites are. A scene relying on a standalone image with no explicit
 /// manifest should carry an `AssetManifest` until that registry lands. Sprite
 /// refs — the #563 acceptance case — are fully covered.
 fn ensureReverseIndex(game: anytype) ?*asset_manifest_mod.ReverseIndex {
-    if (game.reverse_index) |*ri| return ri;
+    if (game.reverse_index) |*ri| {
+        if (game.reverse_index_version == game.atlas_manager.version) return ri;
+        ri.deinit();
+        game.reverse_index = null;
+        forgetStaleInferences(game);
+    }
 
     var index = asset_manifest_mod.ReverseIndex.init(game.allocator);
 
@@ -79,6 +93,7 @@ fn ensureReverseIndex(game: anytype) ?*asset_manifest_mod.ReverseIndex {
 
     var it = game.atlas_manager.atlases.iterator();
     while (it.next()) |entry| {
+        if (game.atlas_manager.isUiAtlas(entry.key_ptr.*)) continue;
         scratch.clearRetainingCapacity();
         var sit = entry.value_ptr.sprites.keyIterator();
         while (sit.next()) |k| {
@@ -94,7 +109,63 @@ fn ensureReverseIndex(game: anytype) ?*asset_manifest_mod.ReverseIndex {
     }
 
     game.reverse_index = index;
+    game.reverse_index_version = game.atlas_manager.version;
     return &(game.reverse_index.?);
+}
+
+/// The index changed: scenes whose manifest was inferred from the old one
+/// infer again on their next load. A manifest held right now is kept, since
+/// its release goes through that same slice (`isHeld`); its recorded version
+/// stays old, so `resolveSceneAssets` infers again once it is released. A
+/// parked manifest no scene uses any more is freed.
+fn forgetStaleInferences(game: anytype) void {
+    var it = game.scenes.iterator();
+    while (it.next()) |kv| {
+        const assets = kv.value_ptr.assets;
+        if (assets.len == 0 or inferredVersion(game, assets) == null) continue;
+        if (!isHeld(game, kv.key_ptr.*, assets)) kv.value_ptr.assets = &.{};
+    }
+    freeUnusedInferences(game);
+}
+
+/// Free the parked manifests no scene and no save-load pin refers to.
+fn freeUnusedInferences(game: anytype) void {
+    var i: usize = 0;
+    while (i < game.inferred_manifests.items.len) {
+        const names = game.inferred_manifests.items[i].slice();
+        if (inferredInUse(game, names)) {
+            i += 1;
+            continue;
+        }
+        game.inferred_manifests.items[i].deinit();
+        _ = game.inferred_manifests.swapRemove(i);
+        _ = game.inferred_versions.swapRemove(i);
+    }
+}
+
+/// Whether scene `name`'s manifest `assets` is held, so its release still
+/// goes through that slice: the current or pending scene's, or the one a
+/// save load pinned.
+fn isHeld(game: anytype, name: []const u8, assets: []const []const u8) bool {
+    if (game.post_load_acquired_assets) |pinned| if (pinned.ptr == assets.ptr) return true;
+    for ([_]?[]const u8{ game.current_scene_name, game.pending_scene_assets }) |held|
+        if (held) |n| if (std.mem.eql(u8, n, name)) return true;
+    return false;
+}
+
+/// The atlas version an inferred manifest was inferred against, or null when
+/// `assets` is not an inferred manifest (an explicit one).
+fn inferredVersion(game: anytype, assets: []const []const u8) ?u32 {
+    for (game.inferred_manifests.items, game.inferred_versions.items) |*m, v|
+        if (m.slice().ptr == assets.ptr) return v;
+    return null;
+}
+
+fn inferredInUse(game: anytype, names: []const []const u8) bool {
+    if (game.post_load_acquired_assets) |pinned| if (pinned.ptr == names.ptr) return true;
+    var it = game.scenes.valueIterator();
+    while (it.next()) |entry| if (entry.assets.ptr == names.ptr and entry.assets.len > 0) return true;
+    return false;
 }
 
 /// Resolve the asset manifest a scene should load through the gate.
@@ -118,8 +189,18 @@ fn ensureReverseIndex(game: anytype) ?*asset_manifest_mod.ReverseIndex {
 ///     rather than failing the load.
 fn resolveSceneAssets(game: anytype, name: []const u8) []const []const u8 {
     const entry = game.scenes.getPtr(name) orelse return &.{};
-    // Explicit or already-inferred manifest — never re-derive.
-    if (entry.assets.len > 0) return entry.assets;
+    if (entry.assets.len > 0) {
+        // An explicit manifest is never re-derived.
+        const version = inferredVersion(game, entry.assets) orelse return entry.assets;
+        // An inferred one is kept while the atlases it was inferred from
+        // are unchanged, and while it is held (its release goes through this
+        // slice). Otherwise it is forgotten and inferred again below. The
+        // version is the manifest's own, not the index's: a manifest held
+        // through an index rebuild keeps its old version.
+        if (version == game.atlas_manager.version or isHeld(game, name, entry.assets)) return entry.assets;
+        entry.assets = &.{};
+        freeUnusedInferences(game);
+    }
     const source = entry.source orelse return &.{};
 
     const index = ensureReverseIndex(game) orelse return &.{};
@@ -147,7 +228,12 @@ fn resolveSceneAssets(game: anytype, name: []const u8) []const []const u8 {
     // copies the struct by value but leaves that buffer in place, so the
     // cached slice stays valid even if the outer list later reallocs.
     const slice = manifest.slice();
+    game.inferred_versions.append(game.allocator, game.reverse_index_version) catch {
+        manifest.deinit();
+        return &.{};
+    };
     game.inferred_manifests.append(game.allocator, manifest) catch {
+        _ = game.inferred_versions.pop();
         manifest.deinit();
         return &.{};
     };
@@ -560,6 +646,13 @@ pub fn Mixin(comptime Game: type) type {
         /// binding whose texture just died (engine#821). The ONE way to
         /// release an image asset from `Game` code — see `releaseAssetImpl`
         /// for why every release site must use it.
+        /// The manifest `name` loads with: its declared one, or the one
+        /// inferred from its sprite refs against the atlases loaded now
+        /// (inferring it if needed). Empty for an unknown scene.
+        pub fn sceneManifest(self: *Game, name: []const u8) []const []const u8 {
+            return resolveSceneAssets(self, name);
+        }
+
         pub fn releaseAsset(self: *Game, name: []const u8) void {
             releaseAssetImpl(self, name);
         }

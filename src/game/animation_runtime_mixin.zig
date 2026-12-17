@@ -118,7 +118,11 @@ pub fn Mixin(comptime Game: type) type {
         pub fn validateSpriteAnimation(self: *Game, anim: *const @import("animation").sprite_animation_mod.SpriteAnimation) !void {
             for (anim.frames, 0..) |key, index| {
                 if (!hasResidentFrame(self, key)) {
-                    self.log.err("animation '{s}', clip '{s}', frame {d}: atlas key '{s}' not found", .{ anim.definition, anim.clip, index, key });
+                    if (uiAtlasWith(self, key)) |ui_atlas| {
+                        self.log.err("animation '{s}', clip '{s}', frame {d}: atlas key '{s}' is not in a resident world atlas; UI atlas '{s}' has it, but world sprites skip UI atlases (markUiAtlas)", .{ anim.definition, anim.clip, index, key, ui_atlas });
+                    } else {
+                        self.log.err("animation '{s}', clip '{s}', frame {d}: atlas key '{s}' not found", .{ anim.definition, anim.clip, index, key });
+                    }
                     return error.MissingAnimationFrame;
                 }
             }
@@ -130,18 +134,32 @@ pub fn Mixin(comptime Game: type) type {
             return if (entry.assets.len == 0) null else entry.assets;
         }
 
+        /// A loaded UI atlas that has `key`, for the error message (#976).
+        fn uiAtlasWith(self: *Game, key: []const u8) ?[]const u8 {
+            var it = self.atlas_manager.atlases.iterator();
+            while (it.next()) |entry| {
+                if (!self.atlas_manager.isUiAtlas(entry.key_ptr.*)) continue;
+                if (entry.value_ptr.isLoaded() and entry.value_ptr.has(key)) return entry.key_ptr.*;
+            }
+            return null;
+        }
+
+        /// UI atlases (`markUiAtlas`, #962) don't count: animation frames are
+        /// drawn through the world `findSprite`, which skips them (#976).
         fn hasResidentFrame(self: *Game, key: []const u8) bool {
             if (sceneManifest(self)) |manifest| {
                 for (manifest) |name| {
+                    if (self.atlas_manager.isUiAtlas(name)) continue;
                     const atlas = self.atlas_manager.getAtlas(name) orelse continue;
                     if (atlas.isLoaded() and atlas.has(key)) return true;
                 }
             } else {
                 // Imperative loading: the caller chooses when to validate,
                 // but pending metadata never counts as a resident frame.
-                var it = self.atlas_manager.atlases.valueIterator();
-                while (it.next()) |atlas| {
-                    if (atlas.isLoaded() and atlas.has(key)) return true;
+                var it = self.atlas_manager.atlases.iterator();
+                while (it.next()) |entry| {
+                    if (self.atlas_manager.isUiAtlas(entry.key_ptr.*)) continue;
+                    if (entry.value_ptr.isLoaded() and entry.value_ptr.has(key)) return true;
                 }
             }
             return false;

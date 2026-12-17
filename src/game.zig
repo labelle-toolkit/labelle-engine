@@ -878,6 +878,9 @@ pub fn GameConfigWithYAxis(
         /// for games that declare every manifest explicitly). Freed on
         /// `deinit`. See `scene_mixin.ensureReverseIndex`.
         reverse_index: ?asset_manifest_mod.ReverseIndex = null,
+        /// `atlas_manager.version` when `reverse_index` was built: any atlas
+        /// change since (a load, an unload, a UI mark) rebuilds it (#976).
+        reverse_index_version: u32 = 0,
 
         /// Owns the name copies of every *inferred* scene manifest (#563).
         /// When `setScene` derives a manifest for a manifest-less scene, the
@@ -887,6 +890,10 @@ pub fn GameConfigWithYAxis(
         /// Each entry is `deinit`'d on `Game.deinit`. Explicitly-declared
         /// scenes never touch this list.
         inferred_manifests: std.ArrayListUnmanaged(asset_manifest_mod.InferredManifest) = .empty,
+        /// The `atlas_manager.version` each entry of `inferred_manifests` was
+        /// inferred against, at the same index. A manifest whose version is
+        /// older is stale: it is re-inferred once no scene holds it (#976).
+        inferred_versions: std.ArrayListUnmanaged(u32) = .empty,
 
         /// Controls how `setScene` / `setSceneAtomic` react when
         /// `catalog.anyFailed(target.assets)` returns non-null during
@@ -1709,6 +1716,7 @@ pub fn GameConfigWithYAxis(
         pub const bridgeAllReadyImageAssets = SceneMixin.bridgeAllReadyImageAssets;
         pub const bridgeManifest = SceneMixin.bridgeManifest;
         pub const releaseAsset = SceneMixin.releaseAsset;
+        pub const sceneManifest = SceneMixin.sceneManifest;
 
         /// Register a runtime JSONC scene by name.
         /// The scene file is loaded from disk when setScene() is called.
@@ -2010,6 +2018,7 @@ pub fn GameConfigWithYAxis(
         pub const getTextureManager = AtlasMixin.getTextureManager;
         pub const findSprite = AtlasMixin.findSprite;
         pub const markUiAtlas = AtlasMixin.markUiAtlas;
+        pub const unmarkUiAtlas = AtlasMixin.unmarkUiAtlas;
         pub const findSpriteCached = AtlasMixin.findSpriteCached;
         pub const unloadAtlas = AtlasMixin.unloadAtlas;
 
