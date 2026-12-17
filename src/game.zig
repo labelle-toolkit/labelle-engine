@@ -890,6 +890,10 @@ pub fn GameConfigWithYAxis(
         /// Each entry is `deinit`'d on `Game.deinit`. Explicitly-declared
         /// scenes never touch this list.
         inferred_manifests: std.ArrayListUnmanaged(asset_manifest_mod.InferredManifest) = .empty,
+        /// The `atlas_manager.version` each entry of `inferred_manifests` was
+        /// inferred against, at the same index. A manifest whose version is
+        /// older is stale: it is re-inferred once no scene holds it (#976).
+        inferred_versions: std.ArrayListUnmanaged(u32) = .empty,
 
         /// Controls how `setScene` / `setSceneAtomic` react when
         /// `catalog.anyFailed(target.assets)` returns non-null during

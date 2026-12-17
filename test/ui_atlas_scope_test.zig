@@ -266,3 +266,55 @@ test "loading a save onto a scene whose inference went stale infers it again (#9
     try testing.expectEqual(@as(usize, 1), pinned.len);
     try testing.expectEqualStrings("new", pinned[0]);
 }
+
+test "a manifest held through an atlas change is inferred again once released (#976)" {
+    var game = Game.init(testing.allocator);
+    defer game.deinit();
+    try installAtlas(&game, "old", &.{"coin"});
+    game.registerSceneSimple("level", emptyLoader);
+    game.registerSceneSimple("menu", emptyLoader);
+    try game.setSceneSource("level",
+        \\{ "root": { "components": { "Sprite": { "sprite_name": "coin" } } } }
+    );
+    try game.setScene("level");
+
+    // The coin moves while `level` is the current scene.
+    game.atlas_manager.unloadAtlas("old");
+    try installAtlas(&game, "new", &.{"coin"});
+
+    // A save of `level` loads onto `level`: its manifest is in use, so the
+    // load keeps it (the index is rebuilt here).
+    game.armPostLoadRenderGate("level");
+    try testing.expectEqualStrings("old", game.post_load_acquired_assets.?[0]);
+
+    // Released: the next load infers it again.
+    try game.setScene("menu");
+    game.armPostLoadRenderGate("level");
+    defer game.releaseLoadAcquired();
+    try testing.expectEqualStrings("new", game.post_load_acquired_assets.?[0]);
+    try testing.expectEqualStrings("new", game.scenes.get("level").?.assets[0]);
+    // The old manifest was freed with it.
+    try testing.expectEqual(@as(usize, 1), game.inferred_manifests.items.len);
+    try testing.expectEqual(@as(usize, 1), game.inferred_versions.items.len);
+}
+
+test "a manifest held through an atlas change is inferred again on the next setScene (#976)" {
+    var game = Game.init(testing.allocator);
+    defer game.deinit();
+    try installAtlas(&game, "old", &.{"coin"});
+    game.registerSceneSimple("level", emptyLoader);
+    game.registerSceneSimple("menu", emptyLoader);
+    try game.setSceneSource("level",
+        \\{ "root": { "components": { "Sprite": { "sprite_name": "coin" } } } }
+    );
+    try game.setScene("level");
+    game.atlas_manager.unloadAtlas("old");
+    try installAtlas(&game, "new", &.{"coin"});
+    // The save of the current scene keeps its manifest while it holds it.
+    game.armPostLoadRenderGate("level");
+    game.releaseLoadAcquired();
+
+    try game.setScene("menu");
+    try game.setScene("level");
+    try testing.expectEqualStrings("new", game.scenes.get("level").?.assets[0]);
+}

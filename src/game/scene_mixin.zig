@@ -114,23 +114,22 @@ fn ensureReverseIndex(game: anytype) ?*asset_manifest_mod.ReverseIndex {
 }
 
 /// The index changed: scenes whose manifest was inferred from the old one
-/// infer again on their next load. Scenes whose manifest is held right now
-/// keep it, since its release goes through that same slice: the current and
-/// the pending scene, and the manifest a save load pinned. A parked manifest
-/// no scene uses any more is freed.
+/// infer again on their next load. A manifest held right now is kept, since
+/// its release goes through that same slice (`isHeld`); its recorded version
+/// stays old, so `resolveSceneAssets` infers again once it is released. A
+/// parked manifest no scene uses any more is freed.
 fn forgetStaleInferences(game: anytype) void {
-    const held = [_]?[]const u8{ game.current_scene_name, game.pending_scene_assets };
     var it = game.scenes.iterator();
     while (it.next()) |kv| {
         const assets = kv.value_ptr.assets;
-        if (assets.len == 0 or !isInferred(game, assets)) continue;
-        if (game.post_load_acquired_assets) |pinned| if (pinned.ptr == assets.ptr) continue;
-        var in_use = false;
-        for (held) |name| if (name) |n| if (std.mem.eql(u8, n, kv.key_ptr.*)) {
-            in_use = true;
-        };
-        if (!in_use) kv.value_ptr.assets = &.{};
+        if (assets.len == 0 or inferredVersion(game, assets) == null) continue;
+        if (!isHeld(game, kv.key_ptr.*, assets)) kv.value_ptr.assets = &.{};
     }
+    freeUnusedInferences(game);
+}
+
+/// Free the parked manifests no scene and no save-load pin refers to.
+fn freeUnusedInferences(game: anytype) void {
     var i: usize = 0;
     while (i < game.inferred_manifests.items.len) {
         const names = game.inferred_manifests.items[i].slice();
@@ -140,12 +139,26 @@ fn forgetStaleInferences(game: anytype) void {
         }
         game.inferred_manifests.items[i].deinit();
         _ = game.inferred_manifests.swapRemove(i);
+        _ = game.inferred_versions.swapRemove(i);
     }
 }
 
-fn isInferred(game: anytype, assets: []const []const u8) bool {
-    for (game.inferred_manifests.items) |*m| if (m.slice().ptr == assets.ptr) return true;
+/// Whether scene `name`'s manifest `assets` is held, so its release still
+/// goes through that slice: the current or pending scene's, or the one a
+/// save load pinned.
+fn isHeld(game: anytype, name: []const u8, assets: []const []const u8) bool {
+    if (game.post_load_acquired_assets) |pinned| if (pinned.ptr == assets.ptr) return true;
+    for ([_]?[]const u8{ game.current_scene_name, game.pending_scene_assets }) |held|
+        if (held) |n| if (std.mem.eql(u8, n, name)) return true;
     return false;
+}
+
+/// The atlas version an inferred manifest was inferred against, or null when
+/// `assets` is not an inferred manifest (an explicit one).
+fn inferredVersion(game: anytype, assets: []const []const u8) ?u32 {
+    for (game.inferred_manifests.items, game.inferred_versions.items) |*m, v|
+        if (m.slice().ptr == assets.ptr) return v;
+    return null;
 }
 
 fn inferredInUse(game: anytype, names: []const []const u8) bool {
@@ -178,13 +191,15 @@ fn resolveSceneAssets(game: anytype, name: []const u8) []const []const u8 {
     const entry = game.scenes.getPtr(name) orelse return &.{};
     if (entry.assets.len > 0) {
         // An explicit manifest is never re-derived.
-        if (!isInferred(game, entry.assets)) return entry.assets;
-        // An inferred one is kept only while the atlases it was inferred
-        // from are unchanged: `ensureReverseIndex` forgets it otherwise
-        // (unless it is held, see `forgetStaleInferences`), and it infers
-        // again below.
-        _ = ensureReverseIndex(game);
-        if (entry.assets.len > 0) return entry.assets;
+        const version = inferredVersion(game, entry.assets) orelse return entry.assets;
+        // An inferred one is kept while the atlases it was inferred from
+        // are unchanged, and while it is held (its release goes through this
+        // slice). Otherwise it is forgotten and inferred again below. The
+        // version is the manifest's own, not the index's: a manifest held
+        // through an index rebuild keeps its old version.
+        if (version == game.atlas_manager.version or isHeld(game, name, entry.assets)) return entry.assets;
+        entry.assets = &.{};
+        freeUnusedInferences(game);
     }
     const source = entry.source orelse return &.{};
 
@@ -213,7 +228,12 @@ fn resolveSceneAssets(game: anytype, name: []const u8) []const []const u8 {
     // copies the struct by value but leaves that buffer in place, so the
     // cached slice stays valid even if the outer list later reallocs.
     const slice = manifest.slice();
+    game.inferred_versions.append(game.allocator, game.reverse_index_version) catch {
+        manifest.deinit();
+        return &.{};
+    };
     game.inferred_manifests.append(game.allocator, manifest) catch {
+        _ = game.inferred_versions.pop();
         manifest.deinit();
         return &.{};
     };
