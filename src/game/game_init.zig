@@ -52,11 +52,6 @@ pub fn Mixin(comptime Game: type, comptime VideoImpl: type, comptime AudioImpl: 
         pub fn init(allocator: std.mem.Allocator) Game {
             const world = allocator.create(Game.World) catch @panic("failed to allocate default world");
             world.* = Game.World.init(allocator);
-            // One-time setup for the per-OS gamepad hotplug source on the
-            // fallback path (core#18). No-op when a backend polls natively
-            // or no flow listens (`uses_os_gamepad_source` folds it away),
-            // and the source's own `init` is `@hasDecl`-guarded per platform.
-            if (comptime Game.uses_os_gamepad_source) core.gamepad_source.init();
             // Wire the audio backend into a video backend that supports it (e.g.
             // the bgfx VideoBackend), so opened videos play their audio track in
             // A/V sync — the player's master clock is the audio position

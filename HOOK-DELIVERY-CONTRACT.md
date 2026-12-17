@@ -306,14 +306,15 @@ Safe sources, in rough order of preference:
 Unsafe: stack locals in the emitting function, anything freed before the next
 drain, and (critically) an arena reset between the emit and the drain.
 
-### The engine's own precedent
+### The precedent
 
-`Events.gamepad_connected` stores the device name **inline** as a
-`[NAME_CAPACITY:0]u8` buffer plus a length, with a `nameSlice()` accessor,
-precisely because the borrowed-slice form would dangle across the drain.
-That is the recommended shape for any payload whose string has no natural
-owner. `Events.video_finished` uses `[]const u8` and relies on a referent that
-outlives the drain.
+The labelle-gamepad plugin's `gamepad.connected` event (the engine's
+`Events.gamepad_connected` before v7, labelle-engine#958) stores the device
+name **inline** as a `[NAME_CAPACITY:0]u8` buffer plus a length, with a
+`nameSlice()` accessor, precisely because the borrowed-slice form would
+dangle across the drain. That is the recommended shape for any payload whose
+string has no natural owner. `Events.video_finished` uses `[]const u8` and
+relies on a referent that outlives the drain.
 
 ### When the engine itself has no owner for a string
 

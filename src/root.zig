@@ -194,8 +194,6 @@ pub const MousePosition = input_mod.MousePosition;
 pub const Touch = input_mod.Touch;
 pub const TouchPhase = input_mod.TouchPhase;
 pub const MAX_TOUCHES = input_mod.MAX_TOUCHES;
-pub const GamepadButton = input_mod.GamepadButton;
-pub const GamepadAxis = input_mod.GamepadAxis;
 pub const Gestures = input_mod.Gestures;
 pub const SwipeDirection = input_mod.SwipeDirection;
 pub const Pinch = input_mod.Pinch;
@@ -556,106 +554,6 @@ pub const Events = struct {
         y: f32,
     };
 
-    /// Fired the frame a gamepad connect event was drained from the
-    /// backend / per-OS source (core#18 contract). Payload mirrors the
-    /// fields of `core.GamepadEvent`:
-    ///
-    /// - `id` — the device slot/index. Kept (and listed first) for
-    ///   backward-compat: flows / hooks that only read `.id` still
-    ///   compile against the enriched payload.
-    /// - `name` / `name_len` — inline, NUL-terminated device name buffer.
-    ///   Stored INLINE (not as a `[]const u8`) on purpose: engine events
-    ///   are COPIED into `event_buffer` and dispatched on a later frame,
-    ///   so a borrowed slice into the transient drain buffer would dangle.
-    ///   Read it via `nameSlice()`.
-    /// - `guid` — stable per-device reconnection key when the backend
-    ///   exposes one (else `null`).
-    /// - `source_class` — real gamepad vs. TV/d-pad remote vs. unknown.
-    /// - `type_hint` — best-guess vendor family for glyph/prompt choice.
-    pub const gamepad_connected = struct {
-        id: u32,
-        name: [core.gamepad.NAME_CAPACITY:0]u8 = @splat(0),
-        name_len: u8 = 0,
-        guid: ?[16]u8 = null,
-        source_class: core.GamepadSourceClass = .unknown,
-        type_hint: core.GamepadTypeHint = .unknown,
-
-        /// Borrow the device name as a slice (valid for the lifetime of
-        /// the payload value).
-        pub fn nameSlice(self: *const gamepad_connected) []const u8 {
-            // Defensively cap to the buffer length: `name_len` is a backend-
-            // reported value, and a misbehaving backend reporting a length
-            // greater than NAME_CAPACITY would otherwise slice out of bounds.
-            const len = @min(self.name_len, core.gamepad.NAME_CAPACITY);
-            return self.name[0..len];
-        }
-    };
-
-    /// Fired the frame a gamepad disconnect event was drained (core#18).
-    /// Only `id` (the device slot) is carried — a disconnect needs no name
-    /// or capability metadata. Kept identical to the legacy payload.
-    pub const gamepad_disconnected = struct {
-        id: u32,
-    };
-
-    // ── ControllerManager player↔controller events (#611) ─────────────
-    //
-    // Higher-altitude than the raw `gamepad_*` events above. The engine's
-    // `ControllerManager` (src/controller_manager.zig) consumes the drained
-    // gamepad events and emits these — the game listens to *players*, not
-    // hardware slots. `controller_available`/`controller_removed` surface
-    // the unassigned pool (the cue to decide); the `player_*` trio fires
-    // only *after* the game assigns. All four are flow-listenable via
-    // `OnEvent { name: "engine.<event>" }`. See the issue for the
-    // mechanism-not-policy rationale.
-
-    /// Fired when a connected-but-unbound controller enters the unassigned
-    /// pool — the game's cue to decide whether/how it becomes a player.
-    /// Carries the same identity fields as `gamepad_connected` (read the
-    /// name via `nameSlice()`).
-    pub const controller_available = struct {
-        controller_id: u32,
-        name: [core.gamepad.NAME_CAPACITY:0]u8 = @splat(0),
-        name_len: u8 = 0,
-        guid: ?[16]u8 = null,
-        source_class: core.GamepadSourceClass = .unknown,
-        type_hint: core.GamepadTypeHint = .unknown,
-
-        pub fn nameSlice(self: *const controller_available) []const u8 {
-            return self.name[0..self.name_len];
-        }
-    };
-
-    /// Fired when an unassigned controller leaves the pool (unplugged while
-    /// it was never bound to a player).
-    pub const controller_removed = struct {
-        controller_id: u32,
-    };
-
-    /// Fired when the game assigns a controller to a player (via the
-    /// `ControllerManager` assignment API or an opt-in policy helper).
-    /// Emitted only *after* the game decides — never auto-imposed.
-    pub const player_joined = struct {
-        player: u32,
-        controller_id: u32,
-    };
-
-    /// Fired when a player's assigned controller has been absent longer
-    /// than the configurable debounce window — a real loss, not a blip. A
-    /// transient drop that reconnects inside the window NEVER fires this.
-    /// Gate `Controller.advance` / raise a "reconnect Player N" prompt here.
-    pub const player_controller_lost = struct {
-        player: u32,
-    };
-
-    /// Fired when a previously-lost (or debouncing) player gets their
-    /// controller back — a same-`guid` replug, or the no-guid resume
-    /// heuristic. `controller_id` is the (possibly new) backing controller.
-    pub const player_controller_restored = struct {
-        player: u32,
-        controller_id: u32,
-    };
-
     // ── GPU surface lifecycle (Android context loss, epic #386 Phase 4) ──
     //
     // On Android, TERM_WINDOW destroys every GPU texture (game state and
@@ -991,20 +889,6 @@ pub const HotReloader = jsonc_mod.HotReloader;
 
 // ── Scheduler (flow Delay timers, #25 Stage 2) ──
 pub const Scheduler = @import("scheduler.zig").Scheduler;
-
-// ── ControllerManager (player↔controller mapping, #611) ──
-// Game-facing layer over the raw gamepad events: unassigned pool +
-// assignment API + player-level events, with engine-owned debounced-lost
-// and identity-based resume. Mechanism, not policy — the two common
-// policies ship as opt-in helpers. See src/controller_manager.zig.
-pub const controller_manager_mod = @import("controller_manager.zig");
-pub const ControllerManager = controller_manager_mod.ControllerManager;
-pub const DefaultControllerManager = controller_manager_mod.DefaultControllerManager;
-pub const ControllerManagerConfig = controller_manager_mod.Config;
-pub const ControllerInfo = controller_manager_mod.ControllerInfo;
-pub const ControllerManagerEvent = controller_manager_mod.ManagerEvent;
-pub const NO_PLAYER = controller_manager_mod.NO_PLAYER;
-pub const NO_CONTROLLER = controller_manager_mod.NO_CONTROLLER;
 
 // ── Behavior Tree (game-agnostic AI facility, #616) ──
 // Flat-array (serializable) behavior-tree interpreter promoted from

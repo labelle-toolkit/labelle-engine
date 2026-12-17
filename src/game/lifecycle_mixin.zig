@@ -17,7 +17,6 @@ pub fn Mixin(comptime Game: type) type {
     const has_hooks = Game.has_hooks_export;
     const HooksIsMerged = Game.HooksIsMergedExport;
     const Hooks = Game.HooksParam;
-    const uses_os_gamepad_source = Game.uses_os_gamepad_source;
 
     return struct {
         // ── Teardown / hook wiring ────────────────────────────────
@@ -45,10 +44,6 @@ pub fn Mixin(comptime Game: type) type {
             // for a graceful shutdown; the socket close + arena tear-down
             // happens here regardless.
             if (self.preview) |*p| p.deinit();
-            // Tear down the per-OS gamepad source iff we initialized it
-            // (core#18). Symmetric with the `init` call above and gated by
-            // the same comptime flag.
-            if (comptime uses_os_gamepad_source) core.gamepad_source.deinit();
             // Drop any timers still in flight (#25 Stage 2). A game can
             // exit mid-Delay; this frees each entry's owned `ctx` and the
             // pending list without firing — no leaks under testing.allocator.

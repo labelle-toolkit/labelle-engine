@@ -148,35 +148,3 @@ pub const Touch = struct {
     y: f32 = 0,
     phase: TouchPhase = .ended,
 };
-
-/// Gamepad button codes (the engine's fixed numbering; values are ABI)
-pub const GamepadButton = enum(c_int) {
-    unknown = 0,
-    left_face_up = 1,
-    left_face_right = 2,
-    left_face_down = 3,
-    left_face_left = 4,
-    right_face_up = 5,
-    right_face_right = 6,
-    right_face_down = 7,
-    right_face_left = 8,
-    left_trigger_1 = 9,
-    left_trigger_2 = 10,
-    right_trigger_1 = 11,
-    right_trigger_2 = 12,
-    middle_left = 13,
-    middle = 14,
-    middle_right = 15,
-    left_thumb = 16,
-    right_thumb = 17,
-};
-
-/// Gamepad axis codes (the engine's fixed numbering; values are ABI)
-pub const GamepadAxis = enum(c_int) {
-    left_x = 0,
-    left_y = 1,
-    right_x = 2,
-    right_y = 3,
-    left_trigger = 4,
-    right_trigger = 5,
-};

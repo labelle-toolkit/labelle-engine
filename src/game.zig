@@ -19,19 +19,11 @@ const asset_manifest_mod = @import("asset_manifest.zig");
 const game_log_mod = @import("game_log.zig");
 const preview_mode_mod = @import("preview_mode.zig");
 const scheduler_mod = @import("scheduler.zig");
-const controller_manager_mod = @import("controller_manager.zig");
 
 const hierarchy = @import("game/hierarchy.zig");
 const gizmo_draws_mod = @import("game/gizmo_draws.zig");
 const input_types = @import("input_types.zig");
 const builtin = @import("builtin");
-
-/// Fixed scratch capacity for draining gamepad hotplug events per tick
-/// (core#18). The drain source writes at most this many `GamepadEvent`s
-/// into a stack buffer; any surplus stays queued and is picked up on the
-/// next tick. 16 comfortably covers a frame's worth of connect/disconnect
-/// churn without a heap allocation.
-const gamepad_drain_capacity = 16;
 
 // Mixin modules — domain-specific method groups
 const visuals_mixin = @import("game/visuals.zig");
@@ -355,25 +347,6 @@ pub fn GameConfigWithYAxis(
             !(@hasDecl(ComponentsType, "has") and ComponentsType.has("Emitter"));
 
         pub const Input = @import("input.zig").InputInterface(InputImpl);
-
-        /// True when the active input backend itself declares
-        /// `pollGamepadEvents` (core#18). We probe `InputImpl` — the raw
-        /// backend — NOT `Self.Input`, whose wrapper method always exists
-        /// (it just falls back to returning 0). This single comptime flag
-        /// picks the gamepad hotplug source and guarantees we never run
-        /// BOTH the backend and the per-OS `gamepad_source` (no
-        /// double-source / duplicate events):
-        ///   - backend declares it  → drain `Self.Input.pollGamepadEvents`
-        ///   - backend does NOT     → drain `core.gamepad_source.pollEvents`
-        ///                            (and run its `init`/`deinit`)
-        pub const backend_polls_gamepads = @hasDecl(InputImpl, "pollGamepadEvents");
-
-        /// True only when we actually need the per-OS `gamepad_source`:
-        /// the backend doesn't poll AND a flow listens for gamepad events.
-        /// Gates the source's `init`/`deinit` lifecycle calls so an
-        /// event-less game (or one on a backend that polls natively) never
-        /// touches the OS source — keeping the feature zero-cost.
-        pub const uses_os_gamepad_source = !backend_polls_gamepads and gamepad_events_wanted;
 
         pub const Audio = @import("audio.zig").AudioInterface(AudioImpl);
         pub const Video = core.VideoInterface(VideoImpl);
@@ -1152,26 +1125,6 @@ pub fn GameConfigWithYAxis(
         /// the type-erased game pointer + clock/liveness trampolines.
         scheduler: SchedulerType = undefined,
 
-        /// Player↔controller mapping layer (#611). `void` (zero-size,
-        /// elided) unless the project's `GameEvents` carries a player-level
-        /// controller variant — then it's a `DefaultControllerManager` the
-        /// engine feeds drained gamepad events and drains player-level
-        /// events out of, each tick (see `scanInputEvents` / `tick`). The
-        /// game reaches the assignment API via `game.controllerManager()`.
-        controller_manager: ControllerManagerType = if (controller_events_wanted)
-            ControllerManagerType.init(.{})
-        else {},
-
-        /// Opt-in: when `true`, an active player losing its controller (a
-        /// real `player_controller_lost`, past the debounce window) drives
-        /// `setPaused(true)` so plugin-gated work (`Controller.advance`,
-        /// #465) halts and the game can raise a "reconnect Player N"
-        /// prompt. Cleared back to running when every player is whole again
-        /// (a `player_controller_restored` leaves nobody waiting). OFF by
-        /// default — the engine never forces a pause. Toggle with
-        /// `setAutoPauseOnControllerLost`.
-        auto_pause_on_controller_lost: bool = false,
-
         /// Connect-out preview channel to the labelle-gui editor
         /// (`--preview-mode <host:port>`). `null` in normal runs — the
         /// generated `main.zig` constructs a `Preview` and assigns it
@@ -1476,10 +1429,6 @@ pub fn GameConfigWithYAxis(
         pub const isMouseButtonDown = InputMixin.isMouseButtonDown;
         pub const isMouseButtonPressed = InputMixin.isMouseButtonPressed;
         pub const isMouseButtonReleased = InputMixin.isMouseButtonReleased;
-        pub const isGamepadAvailable = InputMixin.isGamepadAvailable;
-        pub const isGamepadButtonDown = InputMixin.isGamepadButtonDown;
-        pub const isGamepadButtonPressed = InputMixin.isGamepadButtonPressed;
-        pub const getGamepadAxisValue = InputMixin.getGamepadAxisValue;
         pub const getTouchCount = InputMixin.getTouchCount;
         pub const getTouchX = InputMixin.getTouchX;
         pub const getTouchY = InputMixin.getTouchY;
@@ -1757,18 +1706,6 @@ pub fn GameConfigWithYAxis(
         pub const setPaused = SceneRuntimeMixin.setPaused;
         pub const isPaused = SceneRuntimeMixin.isPaused;
 
-        // ── ControllerManager game-facing API (#611) ─────────────────
-        // Thin forwarders over the embedded `controller_manager`; available
-        // only when `GameEvents` carries a player-level controller variant
-        // (else the field is `void` and these `@compileError`). Full docs
-        // in `game/input_events_mixin.zig`.
-        pub const controllerManager = InputEventsMixin.controllerManager;
-        pub const assignController = InputEventsMixin.assignController;
-        pub const unassignPlayer = InputEventsMixin.unassignPlayer;
-        pub const playerForController = InputEventsMixin.playerForController;
-        pub const controllerForPlayer = InputEventsMixin.controllerForPlayer;
-        pub const setAutoPauseOnControllerLost = InputEventsMixin.setAutoPauseOnControllerLost;
-
         // ── Active scene runtime (mixin) ──────────────────────────
         // Full docs in `game/scene_runtime_mixin.zig` /
         // `game/entity_mixin.zig` (scene-entity tracking).
@@ -1863,35 +1800,8 @@ pub fn GameConfigWithYAxis(
             engineEventWanted("engine__key_released");
         pub const mouse_events_wanted = engineEventWanted("engine__mouse_button_pressed") or
             engineEventWanted("engine__mouse_button_released");
-        pub const gamepad_events_wanted = engineEventWanted("engine__gamepad_connected") or
-            engineEventWanted("engine__gamepad_disconnected") or
-            // The ControllerManager consumes the SAME drained gamepad
-            // events, so any project that listens to a player-level event
-            // forces the drain on too — even if it never listens to the raw
-            // `gamepad_*` pair (#611).
-            controller_events_wanted;
-
-        /// True when the project's `GameEvents` carries any
-        /// `ControllerManager` player-level variant. Gates the manager's
-        /// state machine + output drain so an unused game pays nothing
-        /// (the whole `controller_manager` field + per-tick work folds
-        /// away). Mirrors the `gamepad_events_wanted` gate.
-        pub const controller_events_wanted = engineEventWanted("engine__controller_available") or
-            engineEventWanted("engine__controller_removed") or
-            engineEventWanted("engine__player_joined") or
-            engineEventWanted("engine__player_controller_lost") or
-            engineEventWanted("engine__player_controller_restored");
-
-        /// The concrete `ControllerManager` type for this game (toolkit
-        /// default capacities). `void` when no controller event is wanted —
-        /// the field then has zero size and all wiring folds away.
-        pub const ControllerManagerType = if (controller_events_wanted)
-            controller_manager_mod.DefaultControllerManager
-        else
-            void;
-
-        // Input-event scanning + ControllerManager drain live in
-        // `InputEventsMixin`; `tick` calls them as `InputEventsMixin.scan*`.
+        // Input-event scanning lives in `InputEventsMixin`; `tick` calls
+        // `InputEventsMixin.scanInputEvents`.
 
         pub const tick = LoopMixin.tick;
 
