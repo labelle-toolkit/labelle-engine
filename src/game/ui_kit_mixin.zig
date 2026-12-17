@@ -32,6 +32,8 @@
 //! (identity slice casts, four scalar copies).
 const std = @import("std");
 const ui_draw_list = @import("../ui_draw_list.zig");
+const atlas_mixin = @import("atlas_mixin.zig");
+const TextureId = ui_draw_list.TextureId;
 const assets_mod = @import("../assets/mod.zig");
 const font_loader = assets_mod.font_loader;
 
@@ -111,13 +113,14 @@ pub fn Mixin(comptime Game: type) type {
                 renderer: *Renderer,
                 pub fn drawTexturedQuad(
                     sink: @This(),
-                    texture_id: u32,
+                    texture_id: TextureId,
                     src: UiRect,
                     dst: UiRect,
                     tint: UiRgba8,
                 ) void {
+                    const Param = @typeInfo(@TypeOf(Renderer.drawScreenTexture)).@"fn".param_types[1].?;
                     sink.renderer.drawScreenTexture(
-                        texture_id,
+                        atlas_mixin.normalizeHandle(Param, texture_id),
                         src.x,
                         src.y,
                         src.w,
@@ -231,11 +234,11 @@ pub fn Mixin(comptime Game: type) type {
                 rgba[i * 4 + 3] = alpha;
             }
 
-            const texture_id: u32 = try self.renderer.createTextureFromPixels(
+            const texture_id = atlas_mixin.normalizeHandle(TextureId, try self.renderer.createTextureFromPixels(
                 decoded.width,
                 decoded.height,
                 rgba,
-            );
+            ));
 
             try self.ui_fonts.put(self.allocator, name, .{
                 .texture_id = texture_id,
@@ -271,7 +274,7 @@ pub fn Mixin(comptime Game: type) type {
                     font.atlas_height,
                     font.atlas_rgba,
                 ) catch continue;
-                font.texture_id = new_id;
+                font.texture_id = atlas_mixin.normalizeHandle(TextureId, new_id);
             }
         }
 
@@ -299,10 +302,7 @@ pub fn Mixin(comptime Game: type) type {
         /// This resolves frames for CATALOG-loaded atlases too: those bypass
         /// the renderer texture side-table, so `getTextureInfo` returns null,
         /// but their logical dims come straight from the manifest JSON — the
-        /// streaming path this API targets (#771 review, P1). It also avoids
-        /// the `TextureId`-vs-`u32` mismatch that a `getTextureInfo` call
-        /// would hit (the atlas manager's `texture_id` is a normalised `u32`,
-        /// not the renderer's native handle).
+        /// streaming path this API targets (#771 review, P1).
         ///
         /// `atlas_width`/`atlas_height` return the PHYSICAL texture pixel
         /// dims (`logical × texture_scale`) — what `renderCommands` needs to

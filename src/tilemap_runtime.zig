@@ -31,7 +31,7 @@
 //! ## Surface loss / restore (#847)
 //!
 //! Both passes upload through `RenderImpl.loadTextureFromMemory` — the
-//! RENDERER's entry point, not `Game.loadTextureFromMemoryU32` — so the
+//! RENDERER's entry point, not `Game.loadTextureFromMemory` — so the
 //! bytes are NOT retained in `World.direct_textures`, and the engine's
 //! direct-upload re-arm (#820) never sees them. The runtime carries its own
 //! textures across an Android TERM_WINDOW / INIT_WINDOW cycle instead, on

@@ -13,6 +13,8 @@
 /// sdl today, and the engine's `StubRender`) compile to a no-op. Adding
 /// it is therefore non-breaking for every existing game and backend.
 const std = @import("std");
+const atlas_mixin = @import("atlas_mixin.zig");
+const TextureId = @import("../atlas.zig").TextureId;
 
 /// Returns the mesh mixin for a given Game type.
 pub fn Mixin(comptime Game: type) type {
@@ -22,7 +24,8 @@ pub fn Mixin(comptime Game: type) type {
         ///
         /// Coordinate + buffer conventions match labelle-core's backend
         /// `drawMesh` contract (the renderer converts Y-up→screen):
-        ///   - `texture_id`: renderer texture handle to sample.
+        ///   - `texture_id`: the `TextureId` a load returned (`loadTextureFromMemory`,
+        ///     an atlas); a `u32` before engine 8 (labelle-gfx#328 phase 4).
         ///   - `positions`: xy pairs in game space (position+scale applied by
         ///     the caller). `len == 2 * numVerts`.
         ///   - `uvs`: uv pairs normalised [0,1] into the texture, parallel to
@@ -37,7 +40,7 @@ pub fn Mixin(comptime Game: type) type {
         /// renderer copies/uploads whatever it needs before returning.
         pub fn drawMesh(
             self: *Game,
-            texture_id: u32,
+            texture_id: TextureId,
             positions: []const f32,
             uvs: []const f32,
             colors: []const u32,
@@ -46,7 +49,10 @@ pub fn Mixin(comptime Game: type) type {
         ) void {
             const Renderer = @TypeOf(self.renderer.*);
             if (@hasDecl(Renderer, "drawMesh")) {
-                self.renderer.drawMesh(texture_id, positions, uvs, colors, indices, blend);
+                // The renderer's own handle type, from its signature: gfx takes
+                // a `TextureId`, a test renderer may take a plain integer.
+                const Param = @typeInfo(@TypeOf(Renderer.drawMesh)).@"fn".param_types[1].?;
+                self.renderer.drawMesh(atlas_mixin.normalizeHandle(Param, texture_id), positions, uvs, colors, indices, blend);
             }
         }
     };

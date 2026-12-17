@@ -28,7 +28,7 @@ fn collide(mgr: *TextureManager, i: usize, ui_first: bool) !void {
     const order = if (ui_first) [2]usize{ 1, 0 } else [2]usize{ 0, 1 };
     for (order) |k| {
         const atlas = try mgr.addAtlas(names[k]);
-        atlas.texture_id = @intCast(k + 1);
+        atlas.texture_id = @fromBackingInt(@intCast(k + 1));
         try atlas.addSprite("panel", .{ .x = if (k == 0) world_x else ui_x, .y = 0, .width = 8, .height = 8 });
     }
 }

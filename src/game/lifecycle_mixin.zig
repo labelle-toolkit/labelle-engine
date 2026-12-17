@@ -506,7 +506,7 @@ pub fn Mixin(comptime Game: type) type {
             // Direct uploads (#820): drop the dead handles, keep the ids.
             self.invalidateDirectTextures();
             // Tileset textures (#847): uploaded by the tilemap runtime, not
-            // through `loadTextureFromMemoryU32`, so (3) misses them.
+            // through `loadTextureFromMemory`, so (3) misses them.
             self.invalidateTilemapTextures();
             std.log.info("surface_lost: invalidated gpu-resident assets, refcounts preserved", .{});
             // Engine `Events` dual-emit (#578); folds away when the game

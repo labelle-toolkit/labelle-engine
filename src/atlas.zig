@@ -3,6 +3,11 @@
 const std = @import("std");
 const io_helper = @import("io_helper.zig");
 
+/// The engine-facing texture handle the renderer hands out (labelle-gfx#328
+/// phase 4). An atlas stores exactly what `loadTexture` /
+/// `loadTextureFromMemory` returned; `.invalid` means "no texture bound yet".
+pub const TextureId = @import("labelle-core").TextureId;
+
 /// Per-sprite data in an atlas.
 pub const SpriteData = struct {
     x: u32,
@@ -53,7 +58,7 @@ pub const SpriteData = struct {
 /// and pass the un-scaled `sprite.width/height` as the display dimensions.
 pub const FindSpriteResult = struct {
     sprite: SpriteData,
-    texture_id: u32,
+    texture_id: TextureId,
     texture_scale_x: f32 = 1.0,
     texture_scale_y: f32 = 1.0,
     /// The owning atlas's logical dims (`meta.size`), null when the JSON
@@ -141,7 +146,7 @@ pub const PendingImage = struct {
 /// Runtime atlas backed by a hashmap. For JSON/dynamic loading.
 pub const RuntimeAtlas = struct {
     sprites: std.StringHashMap(SpriteData),
-    texture_id: u32 = 0,
+    texture_id: TextureId = .invalid,
     owns_keys: bool = false,
     /// Scale from the JSON's logical pixel grid to the actual texture's
     /// physical pixels. `1.0` when the atlas matches the texture; `< 1`
@@ -296,7 +301,7 @@ pub const TextureManager = struct {
         self: *TextureManager,
         name: []const u8,
         json_path: [:0]const u8,
-        texture_id: u32,
+        texture_id: TextureId,
         actual_dims: ?TextureDims,
     ) !void {
         var atlas = RuntimeAtlas.init(self.allocator);
@@ -321,7 +326,7 @@ pub const TextureManager = struct {
         self: *TextureManager,
         name: []const u8,
         json_content: []const u8,
-        texture_id: u32,
+        texture_id: TextureId,
         actual_dims: ?TextureDims,
     ) !void {
         var atlas = RuntimeAtlas.init(self.allocator);
@@ -347,7 +352,7 @@ pub const TextureManager = struct {
         self: *TextureManager,
         name: []const u8,
         comptime sprites: []const SpriteData,
-        texture_id: u32,
+        texture_id: TextureId,
     ) !void {
         var atlas = RuntimeAtlas.init(self.allocator);
         atlas.texture_id = texture_id;
@@ -399,7 +404,7 @@ pub const TextureManager = struct {
         file_type: [:0]const u8,
     ) !void {
         var atlas = RuntimeAtlas.init(self.allocator);
-        atlas.texture_id = 0;
+        atlas.texture_id = .invalid;
         atlas.owns_keys = true;
         errdefer atlas.deinit();
 
@@ -455,7 +460,7 @@ pub const TextureManager = struct {
     pub fn markPendingLoaded(
         self: *TextureManager,
         name: []const u8,
-        texture_id: u32,
+        texture_id: TextureId,
         actual_dims: ?TextureDims,
     ) !void {
         const atlas = self.atlases.getPtr(name) orelse return error.AtlasNotFound;
@@ -497,7 +502,7 @@ pub const TextureManager = struct {
         var it = self.atlases.valueIterator();
         while (it.next()) |atlas| {
             const retained = atlas.loaded_image orelse continue;
-            atlas.texture_id = 0;
+            atlas.texture_id = .invalid;
             atlas.pending = retained;
         }
         self.version += 1;
@@ -522,8 +527,8 @@ pub const TextureManager = struct {
     pub fn invalidateAtlasBinding(self: *TextureManager, name: []const u8) void {
         const atlas = self.atlases.getPtr(name) orelse return;
         const retained = atlas.loaded_image orelse return;
-        if (atlas.pending != null and atlas.texture_id == 0) return;
-        atlas.texture_id = 0;
+        if (atlas.pending != null and atlas.texture_id == .invalid) return;
+        atlas.texture_id = .invalid;
         atlas.pending = retained;
         self.version += 1;
     }

@@ -113,12 +113,21 @@ pub fn sourceRectFor(comptime SourceRect: type, result: atlas_mod.FindSpriteResu
 /// `@enumFromInt` unconditionally, which fails to compile against an
 /// integer-handle renderer — `@enumFromInt` requires an enum result.
 pub fn normalizeHandle(comptime Target: type, tex_id: anytype) Target {
-    const src_is_int = switch (@typeInfo(@TypeOf(tex_id))) {
+    const Src = @TypeOf(tex_id);
+    const src_is_int = switch (@typeInfo(Src)) {
         .int, .comptime_int => true,
         else => false,
     };
     return switch (@typeInfo(Target)) {
-        .@"enum" => if (src_is_int) @fromBackingInt(@intCast(tex_id)) else tex_id,
+        // Two DIFFERENT enum types carry the same id when a renderer's
+        // `TextureId` comes from another instance of labelle-core than the
+        // engine's (a generated build that does not unify core).
+        .@"enum" => if (src_is_int)
+            @fromBackingInt(@intCast(tex_id))
+        else if (Src == Target)
+            tex_id
+        else
+            @fromBackingInt(@backingInt(tex_id)),
         .int => if (src_is_int) @intCast(tex_id) else @backingInt(tex_id),
         else => tex_id,
     };
@@ -195,7 +204,7 @@ pub const DirectTexture = struct {
 
 /// `World.direct_textures` — public `u32` handle → retained upload. Lives
 /// on the World, not the Game: see the field's doc comment for why.
-pub const DirectTextureStore = std.AutoHashMapUnmanaged(u32, DirectTexture);
+pub const DirectTextureStore = std.AutoHashMapUnmanaged(atlas_mod.TextureId, DirectTexture);
 
 /// Ask `renderer` for the pixel dims of the texture behind `tex_id`, or
 /// null when it cannot say (no `getTextureInfo` seam, or an id it does
@@ -262,8 +271,12 @@ pub fn clampToU32(v: f32) u32 {
 /// Returns `markPendingLoaded`'s errors unchanged (`AtlasNotPending` for
 /// the routine already-bound no-op, `AtlasNotFound`).
 pub fn bindCatalogAtlas(game: anytype, name: []const u8, handle: u32) !void {
-    const dims = rendererTextureDims(game.renderer, handle);
-    try game.atlas_manager.markPendingLoaded(name, handle, dims);
+    // The asset-catalog boundary: the catalog owns this slot handle, and gfx
+    // registered its upload under the same value (`registerCatalogTexture`),
+    // so it is retagged here once, as RFC-TEXTURE-ID-TYPING allows.
+    const id: atlas_mod.TextureId = @fromBackingInt(handle);
+    const dims = rendererTextureDims(game.renderer, id);
+    try game.atlas_manager.markPendingLoaded(name, id, dims);
 }
 
 pub fn Mixin(comptime Game: type) type {
@@ -288,21 +301,14 @@ pub fn Mixin(comptime Game: type) type {
 
         pub fn loadAtlasImpl(self: *Game, name: []const u8, json_path: [:0]const u8, texture_path: [:0]const u8) !void {
             const tex_id = try self.renderer.loadTexture(texture_path);
-            // Convert renderer's TextureId (enum/opaque) to u32 for engine storage
-            const id: u32 = if (@typeInfo(@TypeOf(tex_id)) == .@"enum")
-                @backingInt(tex_id)
-            else
-                tex_id;
+            const id = normalizeHandle(atlas_mod.TextureId, tex_id);
             const dims = queryTextureDims(self, tex_id);
             try self.atlas_manager.loadAtlasFromJson(name, json_path, id, dims);
         }
 
         pub fn loadAtlasComptimeImpl(self: *Game, name: []const u8, comptime sprites: []const atlas_mod.SpriteData, texture_path: [:0]const u8) !void {
             const tex_id = try self.renderer.loadTexture(texture_path);
-            const id: u32 = if (@typeInfo(@TypeOf(tex_id)) == .@"enum")
-                @backingInt(tex_id)
-            else
-                tex_id;
+            const id = normalizeHandle(atlas_mod.TextureId, tex_id);
             try self.atlas_manager.loadAtlasComptime(name, sprites, id);
         }
 
@@ -358,9 +364,9 @@ pub fn Mixin(comptime Game: type) type {
         /// through a handle after restore, since the backend recycles slots
         /// and the stale handle by then names one of the catalog's
         /// re-uploaded textures. See `lifecycle_mixin.surfaceLost`.
-        pub fn loadTextureFromMemoryU32(self: *Game, file_type: [:0]const u8, data: []const u8) !u32 {
+        pub fn loadTextureFromMemoryImpl(self: *Game, file_type: [:0]const u8, data: []const u8) !atlas_mod.TextureId {
             const tex_id = try self.renderer.loadTextureFromMemory(file_type, data);
-            const id: u32 = if (@typeInfo(@TypeOf(tex_id)) == .@"enum") @backingInt(tex_id) else tex_id;
+            const id = normalizeHandle(atlas_mod.TextureId, tex_id);
             if (comptime tracks) {
                 // The ACTIVE world's store: the id was just minted by the
                 // active world's renderer, which is the only registry it
@@ -380,7 +386,7 @@ pub fn Mixin(comptime Game: type) type {
 
         pub const tracks_direct_uploads = tracks;
 
-        fn retainDirectTexture(world: *Game.World, id: u32, file_type: [:0]const u8, data: []const u8) !void {
+        fn retainDirectTexture(world: *Game.World, id: atlas_mod.TextureId, file_type: [:0]const u8, data: []const u8) !void {
             const ft = try world.allocator.dupeSentinel(u8, file_type, 0);
             errdefer world.allocator.free(ft);
             const bytes = try world.allocator.dupe(u8, data);
@@ -458,7 +464,7 @@ pub fn Mixin(comptime Game: type) type {
                 world.renderer.reuploadTextureFromMemory(normalizeHandle(Param, entry.key_ptr.*), dt.file_type, dt.bytes) catch |err| {
                     std.log.warn(
                         "surface_restored: re-upload of direct texture {d} ({s}, {d} bytes) failed: {s}",
-                        .{ entry.key_ptr.*, dt.file_type, dt.bytes.len, @errorName(err) },
+                        .{ entry.key_ptr.toInt(), dt.file_type, dt.bytes.len, @errorName(err) },
                     );
                     continue;
                 };
@@ -951,13 +957,13 @@ pub fn Mixin(comptime Game: type) type {
         pub fn unloadTexture(self: *Game, tex_id: anytype) void {
             if (!@hasDecl(Renderer, "unloadTexture")) return;
             // Drop the retained copy first (#820): the map is keyed by the
-            // public `u32`, so normalize the caller's handle down to it.
+            // engine `TextureId`, so normalize the caller's handle to it.
             // The ACTIVE world's store only — the renderer call below goes
             // to the active world's renderer, so that is the registry this
             // id names; a shelved world's identically-numbered entry belongs
             // to a different texture and must not be disturbed.
             if (comptime tracks) {
-                if (self.active_world.direct_textures.fetchRemove(normalizeHandle(u32, tex_id))) |old| {
+                if (self.active_world.direct_textures.fetchRemove(normalizeHandle(atlas_mod.TextureId, tex_id))) |old| {
                     freeDirectTexture(self.active_world, old.value);
                 }
             }
@@ -1030,7 +1036,7 @@ pub fn Mixin(comptime Game: type) type {
                 if (self.active_world.sprite_cache.lookup(@intCast(entity), sprite.sprite_name, &self.atlas_manager)) |result| {
                     // Only update and mark dirty on cache miss (new sprite or atlas changed)
                     if (self.active_world.sprite_cache.misses != misses_before) {
-                        sprite.texture = @fromBackingInt(@intCast(result.texture_id));
+                        sprite.texture = normalizeHandle(@TypeOf(sprite.texture), result.texture_id);
                         sprite.source_rect = sourceRectFor(SourceRectOf(Sprite), result);
                         self.renderer.markVisualDirty(entity);
                     }

@@ -37,7 +37,7 @@ fn registerPendingImage(game: *Game, name: []const u8) !void {
 /// `bridgeAllReadyImageAssets` → `markPendingLoaded` does once the
 /// upload lands.
 fn bindAtlas(game: *Game, name: []const u8, texture_id: u32) !void {
-    try game.atlas_manager.markPendingLoaded(name, texture_id, null);
+    try game.atlas_manager.markPendingLoaded(name, @fromBackingInt(texture_id), null);
 }
 
 /// Put the game on a scene with the given image manifest so
@@ -281,8 +281,8 @@ test "gate binds the whole manifest atomically in one pass (#638)" {
     try testing.expect(game.post_load_render_gate_bridged);
     try testing.expect(game.atlas_manager.getAtlas("characters").?.isLoaded());
     try testing.expect(game.atlas_manager.getAtlas("rooms").?.isLoaded());
-    try testing.expectEqual(@as(u32, 5), game.atlas_manager.getAtlas("characters").?.texture_id);
-    try testing.expectEqual(@as(u32, 6), game.atlas_manager.getAtlas("rooms").?.texture_id);
+    try testing.expectEqual(@as(u32, 5), game.atlas_manager.getAtlas("characters").?.texture_id.toInt());
+    try testing.expectEqual(@as(u32, 6), game.atlas_manager.getAtlas("rooms").?.texture_id.toInt());
     try testing.expect(game.post_load_render_gate == null);
 }
 

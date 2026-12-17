@@ -315,9 +315,9 @@ fn driveUntilSettled(game: *TestGame, names: []const []const u8) !void {
 fn expectBindingsFresh(game: *TestGame, names: []const []const u8) !void {
     for (names) |n| {
         const atlas = game.atlas_manager.getAtlas(n) orelse return error.AtlasMissing;
-        errdefer std.debug.print("atlas '{s}': texture_id={d} pending={} epoch={d}\n", .{ n, atlas.texture_id, atlas.pending != null, Adapter.epoch });
+        errdefer std.debug.print("atlas '{s}': texture_id={d} pending={} epoch={d}\n", .{ n, atlas.texture_id.toInt(), atlas.pending != null, Adapter.epoch });
         try testing.expect(atlas.isLoaded());
-        const tid = atlas.texture_id;
+        const tid = atlas.texture_id.toInt();
         try testing.expect(tid >= Adapter.BASE);
         const idx = tid - Adapter.BASE;
         try testing.expect(idx < Adapter.MAX_SLOTS);
@@ -524,25 +524,25 @@ test "markPendingLoaded: rebinding to the same handle is the routine no-op (Atla
     defer tm.deinit();
     try tm.registerPendingAtlas("a", atlas_json, "A-png", file_type);
 
-    try tm.markPendingLoaded("a", 100, null);
+    try tm.markPendingLoaded("a", @fromBackingInt(100), null);
     const v = tm.version;
-    try testing.expectError(error.AtlasNotPending, tm.markPendingLoaded("a", 100, null));
+    try testing.expectError(error.AtlasNotPending, tm.markPendingLoaded("a", @fromBackingInt(100), null));
     try testing.expectEqual(v, tm.version);
-    try testing.expectEqual(@as(u32, 100), tm.getAtlas("a").?.texture_id);
+    try testing.expectEqual(@as(u32, 100), tm.getAtlas("a").?.texture_id.toInt());
 }
 
 test "markPendingLoaded: a loaded catalog atlas handed a DIFFERENT handle rebinds (engine#821)" {
     var tm = TextureManager.init(testing.allocator);
     defer tm.deinit();
     try tm.registerPendingAtlas("a", atlas_json, "A-png", file_type);
-    try tm.markPendingLoaded("a", 100, null);
+    try tm.markPendingLoaded("a", @fromBackingInt(100), null);
     const v = tm.version;
 
     // The catalog freed slot 100 and re-uploaded `a` into slot 101
     // without anyone re-arming `pending` — the binding must follow the
     // asset, not the latch.
-    try tm.markPendingLoaded("a", 101, null);
-    try testing.expectEqual(@as(u32, 101), tm.getAtlas("a").?.texture_id);
+    try tm.markPendingLoaded("a", @fromBackingInt(101), null);
+    try testing.expectEqual(@as(u32, 101), tm.getAtlas("a").?.texture_id.toInt());
     try testing.expect(tm.getAtlas("a").?.isLoaded());
     // Sprite caches key on `version`; a rebind must invalidate them.
     try testing.expect(tm.version > v);
@@ -554,20 +554,20 @@ test "markPendingLoaded: an eager (renderer-owned) atlas never rebinds" {
     // `loadAtlasComptime` binds a renderer texture the catalog does not
     // manage: `loaded_image == null`, and no catalog handle may ever
     // overwrite it.
-    try tm.loadAtlasComptime("eager", &.{}, 7);
-    try testing.expectError(error.AtlasNotPending, tm.markPendingLoaded("eager", 8, null));
-    try testing.expectEqual(@as(u32, 7), tm.getAtlas("eager").?.texture_id);
+    try tm.loadAtlasComptime("eager", &.{}, @fromBackingInt(7));
+    try testing.expectError(error.AtlasNotPending, tm.markPendingLoaded("eager", @fromBackingInt(8), null));
+    try testing.expectEqual(@as(u32, 7), tm.getAtlas("eager").?.texture_id.toInt());
 }
 
 test "invalidateAtlasBinding: idempotent on an already-pending atlas (no per-tick version churn)" {
     var tm = TextureManager.init(testing.allocator);
     defer tm.deinit();
     try tm.registerPendingAtlas("a", atlas_json, "A-png", file_type);
-    try tm.markPendingLoaded("a", 100, null);
+    try tm.markPendingLoaded("a", @fromBackingInt(100), null);
 
     tm.invalidateAtlasBinding("a");
     try testing.expect(!tm.getAtlas("a").?.isLoaded());
-    try testing.expectEqual(@as(u32, 0), tm.getAtlas("a").?.texture_id);
+    try testing.expectEqual(@as(u32, 0), tm.getAtlas("a").?.texture_id.toInt());
     const v = tm.version;
     // The per-tick bridge calls this for every not-ready image entry;
     // a second call must not bump `version` (that would flush the

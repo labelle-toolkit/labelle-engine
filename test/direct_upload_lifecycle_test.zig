@@ -281,8 +281,8 @@ test "unloadTexture frees the retained copy (u32 and typed handles alike)" {
     try testing.expectEqual(@as(u32, 1), game.active_world.direct_textures.count());
     try testing.expect(game.active_world.direct_textures.get(a) == null);
 
-    const typed: core.TextureId = @fromBackingInt(@intCast(b));
-    game.unloadTexture(typed);
+    const raw: u32 = b.toInt();
+    game.unloadTexture(raw);
     try testing.expectEqual(@as(u32, 0), game.active_world.direct_textures.count());
     try testing.expectEqual(@as(usize, 2), game.renderer.unloaded.items.len);
 
@@ -338,11 +338,11 @@ test "surfaceLost invalidates every retained id (never unloads); surfaceRestored
     var seen_a = false;
     var seen_b = false;
     for (ups) |*u| {
-        if (u.id == a) {
+        if (u.id == a.toInt()) {
             seen_a = true;
             try testing.expectEqualStrings("png", u.fileType());
             try testing.expectEqualStrings(png_a, u.data());
-        } else if (u.id == b) {
+        } else if (u.id == b.toInt()) {
             seen_b = true;
             try testing.expectEqualStrings("qoi", u.fileType());
             try testing.expectEqualStrings(png_b, u.data());
@@ -370,7 +370,7 @@ test "an id released between loss and restore is not re-uploaded" {
 
     const ups = game.renderer.reuploads.items;
     try testing.expectEqual(@as(usize, 1), ups.len);
-    try testing.expectEqual(b, ups[0].id);
+    try testing.expectEqual(b.toInt(), ups[0].id);
 }
 
 test "a failed re-upload is logged, the entry kept, and the restore still completes" {
@@ -412,7 +412,7 @@ test "a renderer without the seam retains nothing and the surface events do noth
     game.setHooks(&recorder);
 
     const id = try game.loadTextureFromMemory("png", png_a);
-    try testing.expect(id >= (1 << 31));
+    try testing.expect(id.toInt() >= (1 << 31));
     try testing.expectEqual(@as(u32, 0), game.active_world.direct_textures.count());
 
     // Both compile and run; nothing to invalidate or re-upload.

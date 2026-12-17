@@ -134,7 +134,7 @@ const FrameTextureId = FrameRenderer(MockEcs.Entity).TextureId;
 /// without re-running TexturePacker.
 fn seedAtlas(game: *TestGame, scale: f32) !void {
     const atlas = try game.getTextureManager().addAtlas("chars");
-    atlas.texture_id = 7;
+    atlas.texture_id = @fromBackingInt(7);
     atlas.texture_scale_x = scale;
     atlas.texture_scale_y = scale;
     // Frame keys are string literals — `addAtlas` doesn't own its keys.

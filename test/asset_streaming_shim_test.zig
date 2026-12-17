@@ -345,7 +345,7 @@ test "shim: loadAtlasIfNeeded derives texture_scale from the catalog texture's r
     // Queried with the CATALOG handle (the mock backend's first upload).
     try testing.expectEqual(@as(u32, 900), @backingInt(game.renderer.last_info_query.?));
     const found = game.findSprite("hero").?;
-    try testing.expectEqual(@as(u32, 900), found.texture_id);
+    try testing.expectEqual(@as(u32, 900), found.texture_id.toInt());
     try testing.expectEqual(@as(f32, 0.5), found.texture_scale_x);
     try testing.expectEqual(@as(f32, 0.5), found.texture_scale_y);
 }
@@ -389,7 +389,7 @@ test "bridgeAllReadyImageAssets: a per-tick rebind derives texture_scale from re
     game.bridgeAllReadyImageAssets();
 
     const found = game.findSprite("hero").?;
-    try testing.expectEqual(@as(u32, 900), found.texture_id);
+    try testing.expectEqual(@as(u32, 900), found.texture_id.toInt());
     try testing.expectEqual(@as(f32, 0.25), found.texture_scale_x);
     try testing.expectEqual(@as(f32, 0.25), found.texture_scale_y);
 }
@@ -586,16 +586,16 @@ test "texture: loadTextureFromMemory forwards to renderer and returns u32 id" {
     defer game.deinit();
 
     const png_bytes: []const u8 = "fake-atlas-png";
-    const id: u32 = try game.loadTextureFromMemory(file_type, png_bytes);
+    const id = try game.loadTextureFromMemory(file_type, png_bytes);
 
     // The mock renderer hands back `TextureId(77)`; the wrapper must
     // normalise the enum to the raw u32 `drawMesh` expects.
     try testing.expectEqual(
         MockRenderer(MockEcs.Entity).mock_tex_id,
-        id,
+        id.toInt(),
     );
     // Sanity: the returned handle is a valid (non-`invalid`) id.
-    try testing.expect(id != 0);
+    try testing.expect(id != .invalid);
 }
 
 // ── Audio shim (Phase 4, #447) ──
@@ -919,13 +919,13 @@ test "game.unloadTexture round-trips the handle loadTextureFromMemory returned" 
     defer game.deinit();
 
     const handle = try game.loadTextureFromMemory("png", fake_png);
-    try testing.expectEqual(@as(u32, MockRenderer(MockEcs.Entity).mock_tex_id), handle);
-    try testing.expectEqual(@TypeOf(handle), u32);
+    try testing.expectEqual(@as(u32, MockRenderer(MockEcs.Entity).mock_tex_id), handle.toInt());
+    try testing.expectEqual(@TypeOf(handle), core.TextureId);
 
     game.unloadTexture(handle);
 
     try testing.expectEqual(@as(u32, 1), game.renderer.unload_calls);
-    try testing.expectEqual(handle, @backingInt(game.renderer.last_unloaded.?));
+    try testing.expectEqual(handle, game.renderer.last_unloaded.?);
 }
 
 test "game.unloadTexture is a silent no-op on a renderer without the seam" {

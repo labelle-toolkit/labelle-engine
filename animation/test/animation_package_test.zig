@@ -123,7 +123,7 @@ test "no scene or empty manifest leaves asynchronous animations unvalidated and 
     try std.testing.expect(!stored.definition_validated);
     try std.testing.expectEqual(@as(f32, 1), stored.speed);
     // Finishing an imperative load later makes explicit validation succeed.
-    try game.atlas_manager.loadAtlasFromJsonContent("props", atlas_source, 7, null);
+    try game.atlas_manager.loadAtlasFromJsonContent("props", atlas_source, @fromBackingInt(7), null);
     try game.validateSpriteAnimation(stored);
 }
 
@@ -136,7 +136,7 @@ test "pending metadata and atlases outside the active manifest do not validate" 
     try game.atlas_manager.registerPendingAtlas("props", atlas_source, "png", ".png");
     try std.testing.expect(game.findSprite("a") != null); // metadata exists
     try std.testing.expectError(error.MissingAnimationFrame, game.validateSpriteAnimation(&anim));
-    try game.atlas_manager.markPendingLoaded("props", 7, null);
+    try game.atlas_manager.markPendingLoaded("props", @fromBackingInt(7), null);
     try game.validateSpriteAnimation(&anim);
     try game.scenes.put("main", .{ .loader_fn = noSceneLoad, .hooks = .{}, .assets = &.{"other"} });
     game.current_scene_name = try game.allocator.dupe(u8, "main");
