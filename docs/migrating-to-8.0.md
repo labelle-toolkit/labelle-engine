@@ -86,3 +86,11 @@ compiles if you keep it until you clean it up.
 To put a prefab into the cache from an in-memory source, use
 `JsoncSceneBridge(Game, Components).addEmbeddedPrefab`, the call the
 assembler emits.
+
+## Other changes in 8.0
+
+- `addComponent` / `setComponent` / `removeComponent` of a visual component
+  (Sprite, Shape, Text, Icon) now registers or unregisters the entity with
+  the renderer, like `addShape` / `removeShape` (labelle-engine#984, #985).
+  Before, a shape added through `addComponent` was simulated but never drawn.
+  No change needed; code that already used `addShape` behaves the same.
