@@ -378,40 +378,6 @@ test "marked player retains elapsed seconds across fps changes and pause" {
     try std.testing.expectApproxEqAbs(@as(f32, 0.001), anim.timer, 0.000001);
 }
 
-test "prefab refresh preserves pending crossings and queued target identity" {
-    var game = MarkerGame.init(std.testing.allocator);
-    defer game.deinit();
-    var receiver: MarkerReceiver = .{};
-    var hooks = MarkerHooks{ .receivers = .{&receiver} };
-    game.setHooks(&hooks);
-    try game.loadAnimationJsoncSource("prop", marked_source);
-    const B = engine.JsoncSceneBridge(MarkerGame, Components);
-    const prefab =
-        \\{"components":{"Sprite":{"sprite_name":"a"},"SpriteAnimation":{"definition":"prop","clip":"walk","fps":4}}}
-    ;
-    try B.addEmbeddedPrefab(&game, "propeller", prefab, "prefabs");
-    try B.loadSceneFromSource(&game, "{\"children\":[]}", "prefabs");
-    const e = game.spawnPrefab("propeller", .{ .x = 0, .y = 0 }).?;
-    engine.spriteAnimationTick(&game, 100);
-    const before = game.ecs_backend.getComponent(e, engine.SpriteAnimation).?.*;
-    try std.testing.expect(before.marker_cursor.steps > 0);
-    try game.reloadPrefabSource("propeller", prefab);
-    const after = game.ecs_backend.getComponent(e, engine.SpriteAnimation).?;
-    try std.testing.expectEqual(before.marker_cursor.steps, after.marker_cursor.steps);
-    try std.testing.expectEqual(before.marker_playback_id, after.marker_playback_id);
-    while (after.marker_cursor.pending()) {
-        game.dispatchEvents();
-        engine.spriteAnimationTick(&game, 0.00001);
-    }
-    // Retrying a now-unblocked refresh preserves already queued targets.
-    const queued_playback = after.marker_playback_id;
-    try game.reloadPrefabSource("propeller", prefab);
-    try std.testing.expectEqual(before.marker_target_id, after.marker_target_id);
-    try std.testing.expect(queued_playback != after.marker_playback_id);
-    game.dispatchEvents();
-    try std.testing.expectEqual(@as(usize, 268), receiver.count);
-}
-
 test "named lifecycle events saturate wide entity IDs" {
     const WideGame = struct {
         const Payload = union(enum) {

@@ -18,6 +18,10 @@ const SpriteData = engine.SpriteData;
 
 fn emptyLoader(_: *Game) anyerror!void {}
 
+/// Bridge used only for its `addEmbeddedPrefab` cache-install seam; no
+/// components are needed because the prefabs are only walked, not spawned.
+const PrefabBridge = engine.JsoncSceneBridge(Game, engine.ComponentRegistry(.{}));
+
 /// Register an atlas `bundle` into `atlas_manager` carrying `sprites`, and
 /// register the matching `AssetCatalog` resource forced to `.ready` so the
 /// scene-load gate proceeds without running the real decode worker.
@@ -161,20 +165,19 @@ test "setScene: pure prefab-composition scene infers via the PrefabCache (#754)"
     try installAtlas(&game, "rooms", &.{"room/floor"});
     try installAtlas(&game, "chars", &.{"worker/idle"});
 
-    // Register the prefabs into the real PrefabCache the resolver reads
-    // (`reloadPrefabSource` is the same cache-install seam the assembler's
-    // `addEmbeddedPrefab` uses; here it stands in without the full bridge).
+    // Register the prefabs into the real PrefabCache the resolver reads,
+    // through the same `addEmbeddedPrefab` seam the assembler emits.
     // Each prefab carries an inline Sprite from its atlas; the second is
     // reached transitively (condenser → worker).
-    try game.reloadPrefabSource("worker",
+    try PrefabBridge.addEmbeddedPrefab(&game, "worker",
         \\{ "Sprite": { "sprite_name": "worker/idle", "pivot": "center" } }
-    );
-    try game.reloadPrefabSource("condenser",
+    , "prefabs");
+    try PrefabBridge.addEmbeddedPrefab(&game, "condenser",
         \\{ "children": [
         \\  { "Sprite": { "sprite_name": "room/floor", "pivot": "center" } },
         \\  { "prefab": "worker", "Position": { "x": 10, "y": 10 } }
         \\] }
-    );
+    , "prefabs");
 
     // A manifest-less scene that is ONLY prefab references (FP `colony` shape):
     // a top-level array of `{ "prefab": ... }` with zero inline Sprite.

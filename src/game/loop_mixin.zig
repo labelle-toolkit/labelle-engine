@@ -247,15 +247,11 @@ pub fn Mixin(comptime Game: type) type {
                         self.emitHook(.{ .scene_before_load = .{ .name = name, .allocator = self.allocator } });
                         // Engine `Events` dual-emit (#578).
                         self.emitEngineEvent("engine__scene_loading", .{ .name = name });
-                        // Scene-source override resolution — same pattern
-                        // as `setScene`.
-                        self.loading_scene_name = name;
                         // Hot-reload loader failure must NOT vanish (#697).
                         // `tick` returns void, so there's no caller to
                         // propagate to — surface it via the engine log
                         // instead of a bare `catch {}`. Control flow is
-                        // otherwise unchanged: `loading_scene_name` is
-                        // cleared and the scene-load hooks fire below, just
+                        // otherwise unchanged: the scene-load hooks fire below, just
                         // as they did before, so a partial reload leaves the
                         // game in the same (best-effort) state — only now
                         // the failure is visible in the log.
@@ -265,7 +261,6 @@ pub fn Mixin(comptime Game: type) type {
                                 .{ name, @errorName(err) },
                             );
                         };
-                        self.loading_scene_name = null;
                         // Re-seed the gfx camera from the authored `Camera`
                         // component after a hot reload rebuilds the scene
                         // (camera-prefabs #714). Comptime-folds away on

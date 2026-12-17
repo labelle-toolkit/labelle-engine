@@ -59,8 +59,6 @@ const misc_mixin = @import("game/misc_mixin.zig");
 pub const ScreenSize = misc_mixin.ScreenSize;
 
 const animation_runtime_mixin = @import("game/animation_runtime_mixin.zig");
-const animation_def_runtime = @import("animation").animation_def_runtime_mod;
-const prefab_runtime_mixin = @import("game/prefab_runtime_mixin.zig");
 const roster_mod = @import("game/roster.zig");
 const game_init_mod = @import("game/game_init.zig");
 const tilemap_mod = @import("tilemap.zig");
@@ -253,14 +251,13 @@ pub fn GameConfigWithYAxis(
         /// Engine built-in `Camera` component — the authored / seed camera
         /// state (`zoom` + optional inert `viewport`; the camera's world
         /// center is its `Position`). Handled by dedicated built-in channels
-        /// (scene loader, seed / JSON-patch sync, save/load) — NOT a
+        /// (scene loader, seed, save/load) — NOT a
         /// `ComponentRegistry` component. See `src/camera.zig`.
         pub const CameraComp = camera_mod.Camera;
         /// True when the engine's built-in `Camera` feature is ACTIVE — i.e.
         /// the project did NOT register its own `Camera` in its
         /// `ComponentRegistry`. When a project registers `Camera`, every
-        /// built-in Camera channel (seed / `applyCameraComponentJson` /
-        /// save-load) DEFERS to the project's
+        /// built-in Camera channel (seed / save-load) DEFERS to the project's
         /// component so the two never fight over the name — mirroring the
         /// scene-loader `!Components.has("Camera")` guard in
         /// `jsonc/component_apply.zig`. The `@hasDecl` guard keeps this sound
@@ -399,7 +396,6 @@ pub fn GameConfigWithYAxis(
         const FixedTimestepMixin = fixed_timestep_mixin.Mixin(Self);
         const MiscMixin = misc_mixin.Mixin(Self);
         const AnimationRuntimeMixin = animation_runtime_mixin.Mixin(Self);
-        const PrefabRuntimeMixin = prefab_runtime_mixin.Mixin(Self);
         const RosterMixin = roster_mod.Mixin(Self);
         const TilemapMixin = tilemap_mixin.Mixin(Self);
         const CameraMixin = camera_mixin.Mixin(Self);
@@ -777,37 +773,10 @@ pub fn GameConfigWithYAxis(
         /// `resetEcsBackend` clears it via
         /// `clearParticleSystems` (entity ids die with the ECS reset).
         particle_systems: std.AutoHashMap(Entity, *particles_mod.ParticleSystem),
-        /// Runtime scene-source overrides (`setSceneSourceOverride`).
-        /// Keyed by scene NAME (e.g. `"main"`); the JSONC
-        /// loader consults this map BEFORE the embedded/compiled source
-        /// on every load — `loadSceneFromSource` matches the name of the
-        /// scene currently being loaded (`loading_scene_name`),
-        /// `loadSceneFile` matches the include path exactly and then by
-        /// stem (so an override for `"frag"` also replaces
-        /// `"scenes/frag.jsonc"`). Unlike `embedded_scene_sources`, BOTH
-        /// keys and values are owned copies (dupe'd via `self.allocator`);
-        /// replacing an entry frees the previous source. See
-        /// `setSceneSourceOverride` / `sceneSourceOverride`.
-        scene_source_overrides: std.StringHashMap([]const u8),
-        /// Runtime animation-def overrides (`loadAnimationDefSource`,
-        /// engine#672). Keyed by
-        /// def name (the `.zon` stem, `"worker"`); game code consults
-        /// `runtimeAnimDef` before its comptime table. See
-        /// `game/animation_runtime_mixin.zig` for the refresh convention
-        /// and `RuntimeAnimDefs` for the retire-don't-free ownership
-        /// story. Empty (and cost-free) unless a host pushes a def.
-        runtime_anim_defs: animation_def_runtime.RuntimeAnimDefs,
         animation_library: @import("animation").Library,
         /// Never reset with ECS/world state: recycled entity ids receive new
         /// marker targets and new playback occurrences throughout this Game.
         animation_identity: u64 = 0,
-        /// Name of the scene whose registered `loader_fn` is currently
-        /// executing. Set by `setScene` / `setSceneAtomic` / the
-        /// hot-reload path around the loader call ONLY — a borrow of the
-        /// caller's name slice, valid strictly for the duration of the
-        /// load. Lets `loadSceneFromSource` (which receives bytes, not a
-        /// name) resolve the scene-source override for the right scene.
-        loading_scene_name: ?[]const u8 = null,
         /// Entities created by the active scene's loader (e.g. the JSONC
         /// bridge). `unloadCurrentScene` destroys everything in this list
         /// on scene swap so entities from the outgoing scene don't leak
@@ -982,15 +951,6 @@ pub fn GameConfigWithYAxis(
         prefab_dir: ?[]const u8 = null,
         spawn_prefab_fn: ?*const fn (*Self, []const u8, Position) ?Entity = null,
         prefab_cache_ptr: ?*anyopaque = null,
-        /// Live-instance transient refresh after a prefab hot-swap
-        /// (#691) — set by the scene bridge next to `spawn_prefab_fn`
-        /// because the refresh needs the BRIDGE's `Components`
-        /// registry (which may differ from `ComponentRegistry`).
-        /// Args: installed registry key + the retired generation as an
-        /// opaque `*const jsonc.Value` (opaque for the same reason
-        /// `prefab_cache_ptr` is — this file stays jsonc-free), null
-        /// when the push inserted a brand-new prefab.
-        refresh_prefab_fn: ?*const fn (*Self, []const u8, ?*const anyopaque) void = null,
 
         // Logging
         log: Log = .{},
@@ -1625,16 +1585,8 @@ pub fn GameConfigWithYAxis(
         /// the source's program-lifetime slice.
         pub const addEmbeddedSceneSource = MiscMixin.addEmbeddedSceneSource;
 
-        /// Runtime scene-source override map — see `game/misc_mixin.zig`
-        /// for the ownership
-        /// and lookup rules.
-        pub const setSceneSourceOverride = MiscMixin.setSceneSourceOverride;
-        pub const removeSceneSourceOverride = MiscMixin.removeSceneSourceOverride;
-        pub const sceneSourceOverride = MiscMixin.sceneSourceOverride;
-
-        /// Runtime animation-def overrides — see
-        /// `game/animation_runtime_mixin.zig` for the `anim_def_name`
-        /// refresh convention and the fallback contract.
+        /// Shared JSONC animation definitions + `SpriteAnimation`
+        /// binding — see `game/animation_runtime_mixin.zig`.
         pub const loadAnimationJsoncSource = AnimationRuntimeMixin.loadAnimationJsoncSource;
         pub const bindSpriteAnimation = AnimationRuntimeMixin.bindSpriteAnimation;
         pub const selectSpriteAnimation = AnimationRuntimeMixin.selectSpriteAnimation;
@@ -1642,15 +1594,6 @@ pub fn GameConfigWithYAxis(
         pub const isAnimationMarkerTargetAlive = AnimationRuntimeMixin.isAnimationMarkerTargetAlive;
         pub const validateSpriteAnimation = AnimationRuntimeMixin.validateSpriteAnimation;
         pub const validateSceneSpriteAnimations = AnimationRuntimeMixin.validateSceneSpriteAnimations;
-        pub const loadAnimationDefSource = AnimationRuntimeMixin.loadAnimationDefSource;
-        pub const runtimeAnimDef = AnimationRuntimeMixin.runtimeAnimDef;
-        pub const refreshAnimationStates = AnimationRuntimeMixin.refreshAnimationStates;
-
-        /// Runtime prefab-definition hot-swap — replace-or-insert the
-        /// prefab registry entry so FUTURE spawns use the new source;
-        /// existing instances keep their data. See
-        /// `game/prefab_runtime_mixin.zig` for the scope contract.
-        pub const reloadPrefabSource = PrefabRuntimeMixin.reloadPrefabSource;
         pub const setSceneAssets = SceneMixin.setSceneAssets;
         pub const setSceneSource = SceneMixin.setSceneSource;
         pub const setSceneInitialState = SceneMixin.setSceneInitialState;
@@ -1840,8 +1783,6 @@ pub fn GameConfigWithYAxis(
         /// without a settable camera. See `game/camera_mixin.zig`.
         pub const seedCameraFromComponent = CameraMixin.seedCameraFromComponent;
         pub const releaseCameraSeedClaims = CameraMixin.releaseCameraSeedClaims;
-        /// MERGE a JSON patch into an entity's `Camera` component and re-seed.
-        pub const applyCameraComponentJson = CameraMixin.applyCameraComponentJson;
         /// Insert a default `Camera` entity into the just-instantiated ROOT
         /// tree when it declares none (labelle-engine#564). The assembler
         /// emits a call to this at the root-instantiation site only; the

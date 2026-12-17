@@ -10,7 +10,7 @@
 //! **Engine built-in, NOT a `ComponentRegistry` component.** Like `Position`
 //! and `Tilemap` (`src/tilemap.zig`), `Camera` is handled by dedicated
 //! built-in channels — the scene loader (`jsonc/component_apply.zig`), the
-//! seed / JSON-patch sync (`game/camera_mixin.zig`), and save/load. Do not
+//! camera seed (`game/camera_mixin.zig`), and save/load. Do not
 //! register it in a game's
 //! `ComponentRegistry`.
 //!
@@ -98,10 +98,9 @@ pub const Camera = struct {
     /// tag render through. A world/screen layer with no `.camera` stays on the
     /// main camera.
     ///
-    /// Stored INLINE as a sentinel-terminated fixed buffer, NEVER a heap slice:
-    /// `applyCameraComponentJson` merges patches through a call-scoped arena
-    /// (`camera_mixin.zig`), so a `[]const u8` tag would dangle the moment that
-    /// arena is freed. The inline buffer mirrors gfx `CameraWith.tag_buf`.
+    /// Stored INLINE as a sentinel-terminated fixed buffer, NEVER a heap slice,
+    /// so the component never aliases a parse buffer. The inline buffer mirrors
+    /// gfx `CameraWith.tag_buf`.
     tag: [16:0]u8 = makeTag("main"),
 
     // Reserved for a future declarative follow target (entity id + offset +
@@ -128,8 +127,8 @@ pub const Camera = struct {
 
 /// True when game type `G` exposes a SETTABLE camera — i.e. its renderer has a
 /// real `CameraType` (not the `void` a camera-less/stub renderer publishes)
-/// with `setPosition`/`setZoom`. Used to comptime-fold the whole seed /
-/// JSON-patch path away on camera-less renderers. The `!= void` guard
+/// with `setPosition`/`setZoom`. Used to comptime-fold the whole seed
+/// path away on camera-less renderers. The `!= void` guard
 /// short-circuits before the
 /// `@hasDecl(G.CameraType, …)` reflection so `void` never reaches it.
 pub fn hasSettableCamera(comptime G: type) bool {

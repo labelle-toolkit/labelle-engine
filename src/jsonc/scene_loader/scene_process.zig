@@ -50,12 +50,9 @@ pub fn SceneProcess(comptime GameType: type, comptime Components: type, comptime
 
             try loadSceneFile(game, scene_path, prefab_cache, 0);
 
-            // Enable runtime prefab spawning + hot-swap live refresh
-            // (#691) — the refresh must come from the bridge because it
-            // needs this bridge's `Components` registry.
+            // Enable runtime prefab spawning.
             game.prefab_dir = prefab_dir;
             game.spawn_prefab_fn = &Self.spawnPrefabImpl;
-            game.refresh_prefab_fn = &Self.refreshPrefabInstancesImpl;
         }
 
         /// Load a scene from an in-memory JSONC source string (for
@@ -105,22 +102,10 @@ pub fn SceneProcess(comptime GameType: type, comptime Components: type, comptime
             // ================================================================
             const prefab_cache = try prefab_cache_mod.getOrCreatePrefabCache(game, prefab_dir);
 
-            // Runtime scene-source override (`setSceneSourceOverride`).
-            // This entry point receives bytes, not a name,
-            // so the scene identity comes from `game.loading_scene_name`
-            // — set by `setScene`/`setSceneAtomic`/hot-reload around the
-            // registered loader call. When the editor has stored an
-            // override for that scene, it replaces the embedded source.
-            const effective_source: []const u8 = if (game.loading_scene_name) |scene_name|
-                (game.sceneSourceOverride(scene_name) orelse source)
-            else
-                source;
-
-            try loadSceneSource(game, effective_source, prefab_cache);
+            try loadSceneSource(game, source, prefab_cache);
 
             game.prefab_dir = prefab_dir;
             game.spawn_prefab_fn = &Self.spawnPrefabImpl;
-            game.refresh_prefab_fn = &Self.refreshPrefabInstancesImpl;
         }
 
         /// Pre-load a prefab from in-memory JSONC source into the
@@ -286,9 +271,7 @@ pub fn SceneProcess(comptime GameType: type, comptime Components: type, comptime
         /// Load a single scene/fragment file, processing includes
         /// recursively then its own entities.
         ///
-        /// Source resolution: check `game.scene_source_overrides` first
-        /// (runtime overrides stored via `Game.setSceneSourceOverride`), then
-        /// `game.embedded_scene_sources` (populated by the
+        /// Source resolution: check `game.embedded_scene_sources` first (populated by the
         /// assembler-generated `addEmbeddedSceneSource` calls — the only
         /// mechanism that works on WASM/Android where the project
         /// directory isn't reachable from cwd), then fall back to
@@ -306,14 +289,7 @@ pub fn SceneProcess(comptime GameType: type, comptime Components: type, comptime
             defer parse_arena.deinit();
             const parse_alloc = parse_arena.allocator();
 
-            const source: []const u8 = if (game.sceneSourceOverride(path)) |override|
-                // Runtime override (`setSceneSourceOverride`)
-                // outranks both the embedded source and the filesystem —
-                // matched by exact path first, then by the path's stem
-                // (an override stored under `"frag"` replaces
-                // `"scenes/frag.jsonc"`).
-                override
-            else if (game.embedded_scene_sources.get(path)) |embedded|
+            const source: []const u8 = if (game.embedded_scene_sources.get(path)) |embedded|
                 embedded
             else
                 try std.Io.Dir.cwd().readFileAlloc(io_helper.io(), path, parse_alloc, .limited(1024 * 1024));

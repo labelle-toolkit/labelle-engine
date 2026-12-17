@@ -12,7 +12,6 @@ const std = @import("std");
 const core = @import("labelle-core");
 const atlas_mod = @import("../atlas.zig");
 const assets_mod = @import("../assets/mod.zig");
-const animation_def_runtime = @import("animation").animation_def_runtime_mod;
 const gizmo_draws_mod = @import("gizmo_draws.zig");
 const roster_mod = @import("roster.zig");
 
@@ -83,8 +82,6 @@ pub fn Mixin(comptime Game: type, comptime VideoImpl: type, comptime AudioImpl: 
                 .embedded_scene_sources = std.StringHashMap([]const u8).init(allocator),
                 .embedded_tilemap_sources = std.StringHashMap([]const u8).init(allocator),
                 .particle_systems = std.AutoHashMap(Entity, *@import("../particles.zig").ParticleSystem).init(allocator),
-                .scene_source_overrides = std.StringHashMap([]const u8).init(allocator),
-                .runtime_anim_defs = animation_def_runtime.RuntimeAnimDefs.init(allocator),
                 .animation_library = @import("animation").Library.init(allocator),
                 .gizmo_state = gizmo_draws_mod.GizmoState(Entity).init(allocator),
                 // `game_ctx` is a placeholder here (the not-yet-stable world

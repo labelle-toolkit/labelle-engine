@@ -30,7 +30,6 @@ pub const RuntimeAnimationDef = animation_def_runtime_mod.RuntimeAnimationDef;
 pub const AnimDefSource = animation_def_runtime_mod.AnimDefSource;
 pub const refreshState = animation_def_runtime_mod.refreshState;
 pub const ReloadWatcher = animation_def_runtime_mod.ReloadWatcher;
-pub const RuntimeAnimDefs = animation_def_runtime_mod.RuntimeAnimDefs;
 pub const AnimFrameEntry = animation_def_mod.FrameEntry;
 pub const AnimMarkerHit = animation_events_mod.AnimMarkerHit;
 pub const AnimClipEnd = animation_events_mod.AnimClipEnd;

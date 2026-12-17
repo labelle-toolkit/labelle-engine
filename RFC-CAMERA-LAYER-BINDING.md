@@ -6,6 +6,8 @@
 **Date:** 2026-07-08 (rev 2, 2026-07-09 — verified architecture across gfx/engine/backends; rev 3 — default-camera invariant; rev 4 — review findings: reset-then-seed, `getCameraByTag`, tag serde, minimap boundary; rev 5, 2026-07-10 — seeding/duplicate-tag consistency, deterministic `getCameraByTag`, scene-loader + per-camera digest channels, both-hooks constraint; rev 6 — detailed Phase-1 implementation plan; rev 7, 2026-12-16 — review follow-ups + implementation status)
 
 > **Implementation status (2026-12-16).** Phase 1 has shipped: gfx `LayerConfig.camera`, tagged `CameraManager` (`setTag`/`findByTag`/`resetSecondary`, slot 0 tagged `"main"` at init) and the layer-outer render loop are on labelle-gfx main (3.x); engine `Camera.tag` (`[16:0]u8`), release-then-seed `seedCameraFromComponent` (it releases only the slots the previous seed claimed and still holds, labelle-engine#965), `getCameraByTag`, the JSONC/save-load channels and the end-of-`loadGameState` reseed are on labelle-engine main. Phase 2 viewport seeding (`seedCameraViewport`) has also landed. The file:line references below are as of the RFC's writing (July 2026) and are now stale; the engine's in-process `editor_api.zig` digest no longer exists on main, so the digest bullet is historical. Known gaps found in review after the plan was written are listed under *Follow-ups* at the end.
+>
+> **Update (8.0.0):** `Game.applyCameraComponentJson`, cited below as the reason for the inline tag buffer, was removed in 8.0.0 (#951). The inline buffer stays.
 
 ## Problem
 

@@ -193,11 +193,9 @@ test "RuntimeAnimationDef.load: malformed entry lists error cleanly (#685)" {
     try testing.expectError(error.RunOutOfRange, RuntimeAnimationDef.load(a, ".{ .variants = .{\"a\"}, .clips = .{ .c = .{ .frames = .{ .{ .f = 1, .run = 0 } } } } }"));
     try testing.expectError(error.BadFrameEntry, RuntimeAnimationDef.load(a, ".{ .variants = .{\"a\"}, .clips = .{ .c = .{ .frames = .{ \"x\" } } } }"));
     // A marker mid-list must not leak when a later entry fails.
-    try testing.expectError(error.RunOutOfRange, RuntimeAnimationDef.load(a,
-        ".{ .variants = .{\"a\"}, .clips = .{ .c = .{ .frames = .{ .{ .f = 1, .marker = \"hit\" }, .{ .f = 2, .run = 999 } } } } }"));
+    try testing.expectError(error.RunOutOfRange, RuntimeAnimationDef.load(a, ".{ .variants = .{\"a\"}, .clips = .{ .c = .{ .frames = .{ .{ .f = 1, .marker = \"hit\" }, .{ .f = 2, .run = 999 } } } } }"));
     // Comptime parity: holds on a .static clip are rejected.
-    try testing.expectError(error.HoldOnStaticClip, RuntimeAnimationDef.load(a,
-        ".{ .variants = .{\"a\"}, .clips = .{ .c = .{ .frames = .{ .{ .f = 1, .run = 2 } } } } }"));
+    try testing.expectError(error.HoldOnStaticClip, RuntimeAnimationDef.load(a, ".{ .variants = .{\"a\"}, .clips = .{ .c = .{ .frames = .{ .{ .f = 1, .run = 2 } } } } }"));
 }
 
 // ── AnimDefSource dispatch ──
@@ -320,58 +318,6 @@ test "refreshState: enum-typed clip/variant — shrink clamps stay inside the en
     try testing.expectEqual(TypedState.Variant.a, state.variant); // 1 → 0
     try testing.expectEqual(@as(u8, 2), state.frame_count);
     try testing.expectEqual(@as(u8, 1), state.frame); // 5 → count-1
-}
-
-// ── RuntimeAnimDefs: named store + retire-don't-free (#24 hot reload) ──
-
-test "RuntimeAnimDefs: put/get round-trip and count" {
-    var store = engine.RuntimeAnimDefs.init(testing.allocator);
-    defer store.deinit();
-
-    try testing.expectEqual(@as(usize, 0), store.count());
-    try testing.expect(store.get("worker") == null);
-
-    try store.put("worker", try RuntimeAnimationDef.load(testing.allocator,
-        \\.{ .variants = .{ "v" }, .clips = .{ .c = .{ .frames = 2 } } }
-    ));
-    try testing.expectEqual(@as(usize, 1), store.count());
-    const def = store.get("worker").?;
-    try testing.expectEqual(@as(usize, 1), def.clip_names.len);
-    try testing.expectEqualStrings("c/v_0001.png", def.spriteName(0, 0, 0));
-
-    // The key was duped — the caller's buffer can die.
-    const transient = try testing.allocator.dupe(u8, "bandit");
-    try store.put(transient, try RuntimeAnimationDef.load(testing.allocator,
-        \\.{ .variants = .{ "v" }, .clips = .{ .c = .{ .frames = 1 } } }
-    ));
-    testing.allocator.free(transient);
-    try testing.expectEqual(@as(usize, 2), store.count());
-    try testing.expect(store.get("bandit") != null);
-}
-
-test "RuntimeAnimDefs: replacing a def retires the old generation alive (no UAF)" {
-    var store = engine.RuntimeAnimDefs.init(testing.allocator);
-    defer store.deinit();
-
-    try store.put("worker", try RuntimeAnimationDef.load(testing.allocator,
-        \\.{ .variants = .{ "v" }, .clips = .{ .c = .{ .frames = 2, .speed = 1.0 } } }
-    ));
-    // Simulate a Sprite holding a name slice + game code holding a borrow
-    // across the swap (paused sim: nothing will re-resolve them).
-    const gen0 = store.get("worker").?;
-    const held_name = gen0.spriteName(0, 0, 1);
-
-    try store.put("worker", try RuntimeAnimationDef.load(testing.allocator,
-        \\.{ .variants = .{ "v" }, .clips = .{ .c = .{ .frames = 3, .speed = 9.0 } } }
-    ));
-    // New generation is live…
-    try testing.expectEqual(@as(usize, 1), store.count());
-    try testing.expectEqual(@as(f32, 9.0), store.get("worker").?.clipMeta(0).speed);
-    // …and the retired one is still readable (graveyard keeps it alive
-    // until deinit — testing.allocator would flag a UAF here otherwise).
-    try testing.expectEqualStrings("c/v_0002.png", held_name);
-    try testing.expectEqual(@as(f32, 1.0), gen0.clipMeta(0).speed);
-    // store.deinit() frees both generations; testing.allocator asserts no leak.
 }
 
 // ── Clip-major per-variant overrides (studio#61) ──
