@@ -554,6 +554,23 @@ test "resolveUiFrame derives UVs from logical dims (catalog-atlas path, no rende
     try testing.expectEqual(@as(u32, 0), frame.texture_id);
 }
 
+test "resolveUiFrame prefers a UI atlas, findSprite the world atlas, on a shared frame name (#962)" {
+    const RGame = RecordingGame();
+    var game = RGame.init(testing.allocator);
+    defer game.deinit();
+    const mgr = game.getTextureManager();
+    for ([_][]const u8{ "world", "theme" }, [_]u32{ 1, 2 }) |name, tex| {
+        const atlas = try mgr.addAtlas(name);
+        atlas.texture_id = tex;
+        atlas.logical_width = 64;
+        atlas.logical_height = 64;
+        try atlas.addSprite("panel", .{ .x = 0, .y = 0, .width = 8, .height = 8 });
+    }
+    try game.markUiAtlas("theme");
+    try testing.expectEqual(@as(u32, 2), game.resolveUiFrame("panel").?.texture_id);
+    try testing.expectEqual(@as(u32, 1), game.findSprite("panel").?.texture_id);
+}
+
 test "resolveUiFrame returns null when the atlas JSON omitted meta.size" {
     const RGame = RecordingGame();
     var game = RGame.init(testing.allocator);

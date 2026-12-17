@@ -224,6 +224,10 @@ pub const TextureManager = struct {
     atlases: std.StringHashMap(RuntimeAtlas),
     allocator: std.mem.Allocator,
     version: u32 = 0,
+    /// Names of the atlases registered as UI atlases (`markUiAtlas`,
+    /// engine#962). Kept by name, apart from `atlases`, so the mark
+    /// survives the atlas being replaced, reloaded or not loaded yet.
+    ui_atlas_names: std.StringHashMapUnmanaged(void) = .empty,
 
     pub fn init(allocator: std.mem.Allocator) TextureManager {
         return .{
@@ -235,6 +239,35 @@ pub const TextureManager = struct {
     pub fn deinit(self: *TextureManager) void {
         self.freeAllEntries();
         self.atlases.deinit();
+        var it = self.ui_atlas_names.keyIterator();
+        while (it.next()) |key| self.allocator.free(key.*);
+        self.ui_atlas_names.deinit(self.allocator);
+    }
+
+    /// Register `name` as a UI atlas (a UI-kit theme, say): world sprite
+    /// lookups (`findSprite`, the per-entity `SpriteCache`) skip it, so a
+    /// theme frame can never stand in for a world sprite of the same name,
+    /// whatever the atlas map's hash order (engine#962, RFC 792 R3). UI
+    /// lookups (`findUiSprite`) still see it, first. The mark is by name: it
+    /// can come before the atlas is loaded and outlives a reload. Bumps
+    /// `version`, so cached lookups re-resolve.
+    pub fn markUiAtlas(self: *TextureManager, name: []const u8) !void {
+        if (self.ui_atlas_names.contains(name)) return;
+        const owned = try self.allocator.dupe(u8, name);
+        errdefer self.allocator.free(owned);
+        try self.ui_atlas_names.put(self.allocator, owned, {});
+        self.version += 1;
+    }
+
+    /// Undo `markUiAtlas`: `name` takes part in world lookups again.
+    pub fn unmarkUiAtlas(self: *TextureManager, name: []const u8) void {
+        const kv = self.ui_atlas_names.fetchRemove(name) orelse return;
+        self.allocator.free(kv.key);
+        self.version += 1;
+    }
+
+    pub fn isUiAtlas(self: *const TextureManager, name: []const u8) bool {
+        return self.ui_atlas_names.contains(name);
     }
 
     /// Register a new empty atlas by name. Replaces any existing atlas with the same name.
@@ -495,10 +528,25 @@ pub const TextureManager = struct {
         self.version += 1;
     }
 
-    /// Search all atlases for a sprite by name.
+    /// Search the world atlases for a sprite by name: every atlas but the
+    /// ones marked with `markUiAtlas`.
     pub fn findSprite(self: *const TextureManager, sprite_name: []const u8) ?FindSpriteResult {
-        var it = self.atlases.valueIterator();
-        while (it.next()) |atlas| {
+        return self.findIn(sprite_name, .world);
+    }
+
+    /// Search for a UI frame by name: the atlases marked with
+    /// `markUiAtlas` first, then the world atlases. A UI frame that shares
+    /// its name with a world sprite therefore resolves to the UI atlas,
+    /// and an unmarked atlas still serves the UI as before.
+    pub fn findUiSprite(self: *const TextureManager, sprite_name: []const u8) ?FindSpriteResult {
+        return self.findIn(sprite_name, .ui) orelse self.findIn(sprite_name, .world);
+    }
+
+    fn findIn(self: *const TextureManager, sprite_name: []const u8, kind: enum { world, ui }) ?FindSpriteResult {
+        var it = self.atlases.iterator();
+        while (it.next()) |entry| {
+            if (self.isUiAtlas(entry.key_ptr.*) != (kind == .ui)) continue;
+            const atlas = entry.value_ptr;
             if (atlas.get(sprite_name)) |data| {
                 return .{
                     .sprite = data,

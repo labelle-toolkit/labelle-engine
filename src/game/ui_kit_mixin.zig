@@ -285,6 +285,9 @@ pub fn Mixin(comptime Game: type) type {
         /// Resolve an atlas sprite frame for the UI kit — the engine half
         /// of the kit's `FrameResolver`.
         ///
+        /// Looks in the UI atlases (`markUiAtlas`) first, then in the world
+        /// atlases (engine#962).
+        ///
         /// UVs are derived from the atlas's LOGICAL dims (`meta.size`,
         /// retained on the `RuntimeAtlas`), NOT a renderer texture query:
         ///
@@ -310,7 +313,8 @@ pub fn Mixin(comptime Game: type) type {
         /// rotation off), or the atlas JSON omitted `meta.size` (no logical
         /// dims → UI theme atlases must ship a meta block).
         pub fn resolveUiFrame(self: *Game, sprite_name: []const u8) ?ui_draw_list.ResolvedUiFrame {
-            const found = self.findSprite(sprite_name) orelse return null;
+            // UI atlases first (engine#962), then the world atlases as before.
+            const found = self.atlas_manager.findUiSprite(sprite_name) orelse return null;
             if (found.sprite.rotated) return null;
             const lw = found.atlas_logical_width orelse return null;
             const lh = found.atlas_logical_height orelse return null;
