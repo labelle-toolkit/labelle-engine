@@ -148,9 +148,10 @@ test "asset inference picks the world atlas for a name a UI atlas shares, also o
         if (std.mem.eql(u8, game.scenes.get("before").?.assets[0], theme)) shadowed = true;
         try testing.expect(game.reverse_index != null);
 
-        // Marking drops the built index; the next inference leaves the
-        // theme out and acquires only the world bundle.
-        try game.markUiAtlas(theme);
+        // Marking bumps the atlas version, so the next inference rebuilds
+        // the index, leaving the theme out. Marked through the texture
+        // manager directly, as `getTextureManager()` callers do.
+        try game.atlas_manager.markUiAtlas(theme);
         try game.setScene("after");
         const assets = game.scenes.get("after").?.assets;
         try testing.expectEqual(@as(usize, 1), assets.len);
@@ -183,4 +184,38 @@ test "animation validation doesn't accept a frame only a UI atlas has (#976)" {
     // Unmarked, the frame counts again.
     game.unmarkUiAtlas("theme");
     try game.validateSpriteAnimation(&in_theme);
+}
+
+test "inference sees atlases loaded and unloaded after its index was built (#976)" {
+    var game = Game.init(testing.allocator);
+    defer game.deinit();
+    try installAtlas(&game, "old", &.{"coin"});
+    game.registerSceneSimple("level", emptyLoader);
+    game.registerSceneSimple("menu", emptyLoader);
+    game.registerSceneSimple("shop", emptyLoader);
+    try game.setSceneSource("level",
+        \\{ "root": { "components": { "Sprite": { "sprite_name": "coin" } } } }
+    );
+    try game.setSceneSource("shop",
+        \\{ "root": { "components": { "Sprite": { "sprite_name": "gem" } } } }
+    );
+    try game.setScene("level");
+    try testing.expectEqualStrings("old", game.scenes.get("level").?.assets[0]);
+    try game.setScene("menu");
+
+    // The coin moves to another atlas, and a gem atlas loads.
+    game.atlas_manager.unloadAtlas("old");
+    try installAtlas(&game, "new", &.{"coin"});
+    try installAtlas(&game, "gems", &.{"gem"});
+
+    // A scene inferred for the first time sees the new atlas.
+    try game.setScene("shop");
+    try testing.expectEqualStrings("gems", game.scenes.get("shop").?.assets[0]);
+    // A scene inferred from the old index infers again.
+    try game.setScene("level");
+    const level = game.scenes.get("level").?.assets;
+    try testing.expectEqual(@as(usize, 1), level.len);
+    try testing.expectEqualStrings("new", level[0]);
+    // The stale manifest was freed: one parked manifest per inferred scene.
+    try testing.expectEqual(@as(usize, 2), game.inferred_manifests.items.len);
 }

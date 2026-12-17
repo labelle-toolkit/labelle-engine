@@ -67,7 +67,11 @@ fn collectAllRegisteredAssetNames(allocator: std.mem.Allocator, catalog: anytype
 /// Atlases marked as UI atlases (`markUiAtlas`, #962) are left out, as
 /// `findSprite` leaves them out: inference must not acquire a theme bundle for
 /// a world sprite that `findSprite` would then not draw from (#976).
-/// `Game.markUiAtlas` drops a built index, so a later mark is honoured.
+///
+/// The index is keyed on `atlas_manager.version`: any atlas change since it
+/// was built (a load, an unload, a UI mark, also through
+/// `getTextureManager()`) rebuilds it, and scenes inferred from the old index
+/// infer again on their next load (`forgetStaleInferences`).
 ///
 /// Standalone images (`Image` component, #568) are a documented gap here:
 /// they are not currently enumerable from a single runtime registry the way
@@ -75,7 +79,12 @@ fn collectAllRegisteredAssetNames(allocator: std.mem.Allocator, catalog: anytype
 /// manifest should carry an `AssetManifest` until that registry lands. Sprite
 /// refs — the #563 acceptance case — are fully covered.
 fn ensureReverseIndex(game: anytype) ?*asset_manifest_mod.ReverseIndex {
-    if (game.reverse_index) |*ri| return ri;
+    if (game.reverse_index) |*ri| {
+        if (game.reverse_index_version == game.atlas_manager.version) return ri;
+        ri.deinit();
+        game.reverse_index = null;
+        forgetStaleInferences(game);
+    }
 
     var index = asset_manifest_mod.ReverseIndex.init(game.allocator);
 
@@ -100,7 +109,50 @@ fn ensureReverseIndex(game: anytype) ?*asset_manifest_mod.ReverseIndex {
     }
 
     game.reverse_index = index;
+    game.reverse_index_version = game.atlas_manager.version;
     return &(game.reverse_index.?);
+}
+
+/// The index changed: scenes whose manifest was inferred from the old one
+/// infer again on their next load. Scenes whose manifest is held right now
+/// keep it, since its release goes through that same slice: the current and
+/// the pending scene, and the manifest a save load pinned. A parked manifest
+/// no scene uses any more is freed.
+fn forgetStaleInferences(game: anytype) void {
+    const held = [_]?[]const u8{ game.current_scene_name, game.pending_scene_assets };
+    var it = game.scenes.iterator();
+    while (it.next()) |kv| {
+        const assets = kv.value_ptr.assets;
+        if (assets.len == 0 or !isInferred(game, assets)) continue;
+        if (game.post_load_acquired_assets) |pinned| if (pinned.ptr == assets.ptr) continue;
+        var in_use = false;
+        for (held) |name| if (name) |n| if (std.mem.eql(u8, n, kv.key_ptr.*)) {
+            in_use = true;
+        };
+        if (!in_use) kv.value_ptr.assets = &.{};
+    }
+    var i: usize = 0;
+    while (i < game.inferred_manifests.items.len) {
+        const names = game.inferred_manifests.items[i].slice();
+        if (inferredInUse(game, names)) {
+            i += 1;
+            continue;
+        }
+        game.inferred_manifests.items[i].deinit();
+        _ = game.inferred_manifests.swapRemove(i);
+    }
+}
+
+fn isInferred(game: anytype, assets: []const []const u8) bool {
+    for (game.inferred_manifests.items) |*m| if (m.slice().ptr == assets.ptr) return true;
+    return false;
+}
+
+fn inferredInUse(game: anytype, names: []const []const u8) bool {
+    if (game.post_load_acquired_assets) |pinned| if (pinned.ptr == names.ptr) return true;
+    var it = game.scenes.valueIterator();
+    while (it.next()) |entry| if (entry.assets.ptr == names.ptr and entry.assets.len > 0) return true;
+    return false;
 }
 
 /// Resolve the asset manifest a scene should load through the gate.

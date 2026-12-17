@@ -878,6 +878,9 @@ pub fn GameConfigWithYAxis(
         /// for games that declare every manifest explicitly). Freed on
         /// `deinit`. See `scene_mixin.ensureReverseIndex`.
         reverse_index: ?asset_manifest_mod.ReverseIndex = null,
+        /// `atlas_manager.version` when `reverse_index` was built: any atlas
+        /// change since (a load, an unload, a UI mark) rebuilds it (#976).
+        reverse_index_version: u32 = 0,
 
         /// Owns the name copies of every *inferred* scene manifest (#563).
         /// When `setScene` derives a manifest for a manifest-less scene, the
