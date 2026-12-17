@@ -377,12 +377,12 @@ pub fn Mixin(comptime Game: type) type {
         }
 
         /// Upload a standalone texture from an in-memory image blob, returning
-        /// its renderer texture id as a plain `u32` (render-mesh seam companion,
+        /// it as the engine's `TextureId` (render-mesh seam companion,
         /// labelle-gfx#290). Forwards straight to the renderer's
         /// `loadTextureFromMemory` (the gfx `GfxRenderer` → `RetainedEngine` →
-        /// backend decode+upload path) and normalises the returned `TextureId`
-        /// enum/int to `u32` so the caller can hand it back to `game.drawMesh`.
-        /// Same `TextureId` → `u32` conversion the atlas loaders use.
+        /// backend decode+upload path) and normalises whatever id type the
+        /// renderer returns to `TextureId`, which the caller hands back to
+        /// `game.drawMesh` as is. Same normalisation the atlas loaders use.
         ///
         /// ## Surface-loss contract (#820)
         ///
@@ -395,7 +395,7 @@ pub fn Mixin(comptime Game: type) type {
         /// cycle covers every world's uploads), drops the dead handle on
         /// `surfaceLost`
         /// (no destroy — the context is gone) and re-decodes + re-uploads
-        /// on `surfaceRestored` under the SAME `u32`, before
+        /// on `surfaceRestored` under the SAME `TextureId`, before
         /// `engine__surface_restored` is delivered. The id you hold stays
         /// valid; nothing to do on either event. The retained copy is freed
         /// by `unloadTexture` / `Game.deinit`, so a game that wants the
