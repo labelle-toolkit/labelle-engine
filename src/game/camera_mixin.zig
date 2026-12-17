@@ -1,18 +1,14 @@
 //! Camera mixin (camera-prefabs MVP, labelle-engine#714) — the `Game`-side
 //! seed / sync lifecycle for the built-in `Camera` component (`src/camera.zig`).
 //!
-//! Two entry points, both comptime-folded to nothing on camera-less renderers:
-//!   - `seedCameraFromComponent` — find the (first) Camera entity, read its
-//!     WORLD position + `zoom`, and apply them to `getCamera()`. Called once
-//!     after scene instantiation (seed-on-load) and after `loadGameState`.
-//!     The component reaches the live gfx camera, never the other way
-//!     around.
-//!   - `applyCameraComponentJson` — MERGE a JSON patch into an entity's Camera
-//!     component (creating a default one when absent), then re-seed.
+//! `seedCameraFromComponent` (comptime-folded to nothing on camera-less
+//! renderers) finds the (first) Camera entity, reads its WORLD position +
+//! `zoom`, and applies them to `getCamera()`. Called once after scene
+//! instantiation (seed-on-load) and after `loadGameState`. The component
+//! reaches the live gfx camera, never the other way around.
 
 const std = @import("std");
 const core = @import("labelle-core");
-const jsonc = @import("jsonc");
 const camera_mod = @import("../camera.zig");
 
 pub fn Mixin(comptime Game: type) type {
@@ -26,7 +22,7 @@ pub fn Mixin(comptime Game: type) type {
 
     return struct {
         // Latching warn-once flags (camera-bound layers). Seeding runs on every
-        // scene load and JSON patch, so each diagnostic is emitted at most once
+        // scene load, so each diagnostic is emitted at most once
         // per process rather than on every re-seed. Struct-scope statics:
         // one instantiation per concrete `Game`.
         var warned_unknown_tag = false;
@@ -272,118 +268,6 @@ pub fn Mixin(comptime Game: type) type {
             if (flag.*) return;
             flag.* = true;
             self.log.warn(fmt, args);
-        }
-
-        /// MERGE a JSON patch into entity `ent`'s `Camera` component, then
-        /// re-seed `getCamera()` so the live camera reflects it. Only the
-        /// keys PRESENT in the patch are overwritten — a `{"zoom":…}` patch
-        /// leaves an existing `viewport` intact (FLAG C, patch semantics). When
-        /// the entity has no `Camera` yet, a default one is materialized and
-        /// patched (the first edit authors the component).
-        ///
-        /// Errors (leaving the entity untouched) when `source` is unparseable
-        /// or its top level is not a JSON object. The parse tree lives in a
-        /// call-scoped arena; `Camera.tag` is copied INLINE (bounded buffer,
-        /// not a slice into `source`), so nothing aliases `source` past the
-        /// call and the caller may free it immediately.
-        pub fn applyCameraComponentJson(self: *Game, ent: Entity, source: []const u8) !void {
-            var arena = std.heap.ArenaAllocator.init(self.allocator);
-            defer arena.deinit();
-            var parser = jsonc.JsoncParser.init(arena.allocator(), source);
-            const value = try parser.parse();
-            // Reject trailing junk after the object (`{...}garbage`): `parse`
-            // already consumed trailing whitespace/comments, so any remaining
-            // byte is a malformed payload → validation failure, not a silent
-            // success that mutates the entity (codex on #719).
-            if (parser.pos < parser.source.len) return error.InvalidCameraComponentJson;
-            const obj = value.asObject() orelse return error.InvalidCameraComponentJson;
-
-            // Read-existing-then-overlay: start from the live component (or a
-            // default) so unprovided keys survive the patch.
-            var comp: CameraComp = if (self.ecs_backend.getComponent(ent, CameraComp)) |c| c.* else .{};
-
-            // A PRESENT `zoom` must be numeric — a wrong-shaped value (e.g.
-            // `{"zoom":"2"}`) is a validation failure, NOT a silently-ignored
-            // key that would author a default zoom (codex on #719). An ABSENT
-            // key leaves the existing/default zoom untouched.
-            if (obj.get("zoom")) |z_val| switch (z_val) {
-                .float => |f| comp.zoom = @floatCast(f),
-                .integer => |i| comp.zoom = @floatFromInt(i),
-                else => return error.InvalidCameraComponentJson,
-            };
-
-            // A PRESENT `viewport` key drives the merge; distinguish an
-            // explicit JSON `null` (→ clear back to fullscreen, finding #4)
-            // from an absent key (→ leave the viewport untouched). A present
-            // but wrong-shaped `viewport` (or sub-field) is a validation
-            // failure, same as `zoom`.
-            var clear_viewport = false;
-            if (obj.get("viewport")) |vp_val| switch (vp_val) {
-                .null_value => {
-                    comp.viewport = null;
-                    clear_viewport = true;
-                },
-                .object => |vp| {
-                    // Merge sub-fields into the existing (or default) viewport
-                    // so a partial viewport patch is also additive.
-                    var out = comp.viewport orelse camera_mod.Viewport{};
-                    if (vp.get("x")) |v| out.x = try viewportInt(v);
-                    if (vp.get("y")) |v| out.y = try viewportInt(v);
-                    if (vp.get("width")) |v| out.width = try viewportInt(v);
-                    if (vp.get("height")) |v| out.height = try viewportInt(v);
-                    comp.viewport = out;
-                },
-                else => return error.InvalidCameraComponentJson,
-            };
-
-            // A PRESENT `tag` must be a string; it seeds the inline bounded
-            // buffer (camera-bound layers, #723/#724). An ABSENT key leaves the
-            // existing/default tag untouched (patch semantics, like `zoom`). A
-            // wrong-shaped value is a validation failure. Because the tag is
-            // copied INLINE, nothing aliases the call-scoped `source` arena.
-            if (obj.get("tag")) |t_val| switch (t_val) {
-                .string => |s| comp.setTagSlice(s),
-                else => return error.InvalidCameraComponentJson,
-            };
-
-            self.setComponent(ent, comp);
-            seedCameraFromComponent(self);
-            // An explicit `"viewport": null` on the main camera clears slot
-            // 0 back to fullscreen, even a viewport the game set itself: the
-            // seed alone keeps a game-set viewport when none is authored.
-            // Only for the main camera that won the seed: a duplicate
-            // `"main"` is ignored by the seed, so its patch must not touch
-            // slot 0, whether the winner authored a viewport or the game set
-            // one (#969).
-            if (comptime camera_mod.hasSettableCamera(Game) and Game.camera_is_builtin and camera_mod.hasTaggedCameraManager(Game)) {
-                if (clear_viewport and std.mem.eql(u8, comp.tagSlice(), "main") and isSeedMain(self, ent)) {
-                    seedCameraViewport(self.getCameraManager().getCamera(0), null);
-                }
-            }
-        }
-
-        /// True when `ent` is the `"main"` Camera the seed applies to slot
-        /// 0: the first one in the seed's own view order (the seed warns
-        /// about and skips every later one).
-        fn isSeedMain(self: *Game, ent: Entity) bool {
-            var v = self.ecs_backend.view(.{ Position, CameraComp }, .{});
-            defer v.deinit();
-            while (v.next()) |e| {
-                const cam = self.ecs_backend.getComponent(e, CameraComp) orelse continue;
-                if (!std.mem.eql(u8, cam.tagSlice(), "main")) continue;
-                return std.meta.eql(e, ent);
-            }
-            return false;
-        }
-
-        /// A viewport sub-field: must be a JSON integer in `i32` range. A
-        /// non-integer or out-of-range value fails the patch (codex/gemini on
-        /// #719) — never a silent skip nor a panicking raw `@intCast`.
-        fn viewportInt(v: jsonc.Value) !i32 {
-            return switch (v) {
-                .integer => |i| std.math.cast(i32, i) orelse error.InvalidCameraComponentJson,
-                else => error.InvalidCameraComponentJson,
-            };
         }
 
         /// labelle-engine#564 — insert a default `Camera` ENTITY into the

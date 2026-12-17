@@ -1,6 +1,5 @@
 //! Built-in `Camera` component (camera prefabs, #714; camera-bound layers,
-//! #723/#724): seed-on-load, the JSON patch API (`applyCameraComponentJson`),
-//! the default-camera insertion (#564), save/load round-trips, tagged
+//! #723/#724): seed-on-load, the default-camera insertion (#564), save/load round-trips, tagged
 //! multi-camera seeding and the old non-tagged manager fallback.
 
 const std = @import("std");
@@ -8,20 +7,12 @@ const testing = std.testing;
 const engine = @import("engine");
 const core = @import("labelle-core");
 
-/// Asserts that a `Camera` JSON patch is rejected (parse or validation
-/// failure). Callers then check the entity was left untouched.
-fn expectRejected(game: anytype, ent: anytype, source: []const u8) !void {
-    if (game.applyCameraComponentJson(ent, source)) |_| {
-        return error.TestUnexpectedSuccess;
-    } else |_| {}
-}
-
 // ── Camera-capable test game (#714) ─────────────────────────────────
 //
 // A camera-CAPABLE game: a stub renderer that additionally exposes the
 // camera seam (`CameraType` with setPosition/setZoom/getViewport +
 // getCamera), configured with a MockEcs so it can hold `Camera` entities.
-// This is the shape the seed / JSON-patch paths need — the default `engine.Game` (StubRender) has no camera and
+// This is the shape the seed path needs — the default `engine.Game` (StubRender) has no camera and
 // folds them all away at comptime.
 
 const EmptyComponents = struct {
@@ -466,75 +457,6 @@ test "scene loader: a scene-authored \"Camera\" component attaches as the built-
     try testing.expectEqual(@as(f32, 3.0), game.getCamera().zoom);
 }
 
-test "applyCameraComponentJson: MERGES (a prior viewport survives a zoom-only patch), reseeds, and guards" {
-    var game = CameraTestGame.init(testing.allocator);
-    defer game.deinit();
-
-    const cam_ent = game.createEntity();
-    game.setPosition(cam_ent, .{ .x = 400, .y = 300 });
-    game.addComponent(cam_ent, engine.Camera{
-        .zoom = 1.0,
-        .viewport = .{ .x = 1, .y = 2, .width = 3, .height = 4 },
-    });
-
-    // Patch ONLY zoom, from a transient buffer (the caller may free it
-    // immediately after the call).
-    const patch = try testing.allocator.dupe(u8, "{\"zoom\":2.0}");
-    try game.applyCameraComponentJson(cam_ent, patch);
-    testing.allocator.free(patch);
-
-    // MERGE (FLAG C): zoom updated, the prior viewport SURVIVED — the patch
-    // did not whole-replace the component.
-    const comp = game.getComponent(cam_ent, engine.Camera).?;
-    try testing.expectEqual(@as(f32, 2.0), comp.zoom);
-    try testing.expect(comp.viewport != null);
-    try testing.expectEqual(@as(i32, 3), comp.viewport.?.width);
-    try testing.expectEqual(@as(i32, 4), comp.viewport.?.height);
-
-    // Re-seed on success → the live camera reflects the patched zoom.
-    try testing.expectEqual(@as(f32, 2.0), game.getCamera().zoom);
-
-    // Parse failure → error, entity untouched (parse precedes any mutation).
-    try expectRejected(&game, cam_ent, "{\"zoom\":");
-    try testing.expectEqual(@as(f32, 2.0), game.getComponent(cam_ent, engine.Camera).?.zoom);
-
-    // A subsequent viewport-only patch also merges: zoom (2.0) survives.
-    const vp_patch = try testing.allocator.dupe(u8, "{\"viewport\":{\"width\":99}}");
-    try game.applyCameraComponentJson(cam_ent, vp_patch);
-    testing.allocator.free(vp_patch);
-    const comp2 = game.getComponent(cam_ent, engine.Camera).?;
-    try testing.expectEqual(@as(f32, 2.0), comp2.zoom); // untouched by a viewport patch
-    try testing.expectEqual(@as(i32, 99), comp2.viewport.?.width);
-    try testing.expectEqual(@as(i32, 2), comp2.viewport.?.y); // prior sub-field survives
-
-    // Out-of-range viewport int → error (bounds-checked i32 narrowing, NOT a
-    // raw @intCast panic — gemini HIGH on #719); entity untouched.
-    // 3_000_000_000 parses as i64 but exceeds i32 max.
-    const oor = try testing.allocator.dupe(u8, "{\"viewport\":{\"width\":3000000000}}");
-    try expectRejected(&game, cam_ent, oor);
-    testing.allocator.free(oor);
-    try testing.expectEqual(@as(i32, 99), game.getComponent(cam_ent, engine.Camera).?.viewport.?.width); // unchanged by the rejected patch
-
-    // An explicit `{"viewport":null}` CLEARS the viewport back to fullscreen —
-    // distinct from an ABSENT key, which leaves it alone (finding #4).
-    const null_patch = try testing.allocator.dupe(u8, "{\"viewport\":null}");
-    try game.applyCameraComponentJson(cam_ent, null_patch);
-    testing.allocator.free(null_patch);
-    const comp3 = game.getComponent(cam_ent, engine.Camera).?;
-    try testing.expect(comp3.viewport == null);
-    try testing.expectEqual(@as(f32, 2.0), comp3.zoom); // an absent zoom key leaves zoom alone
-
-    // A present-but-wrong-TYPE `zoom` (`"2"` string) → error, not a silent skip
-    // that would author a default zoom (codex on #719); entity untouched.
-    try expectRejected(&game, cam_ent, "{\"zoom\":\"2\"}");
-    try testing.expectEqual(@as(f32, 2.0), game.getComponent(cam_ent, engine.Camera).?.zoom);
-
-    // Trailing junk after a valid object (`{...}garbage`) → error (parse must
-    // reach EOF), not a partial-parse success (codex on #719).
-    try expectRejected(&game, cam_ent, "{\"zoom\":5}garbage");
-    try testing.expectEqual(@as(f32, 2.0), game.getComponent(cam_ent, engine.Camera).?.zoom);
-}
-
 test "camera built-in DEFERS to a project's own registered Camera (finding #1)" {
     // The comptime gate flips off exactly when a project registers "Camera".
     try testing.expect(CameraTestGame.camera_is_builtin);
@@ -836,7 +758,7 @@ test "camera reseed: keeps split-screen set up in onLoad with zero Camera entiti
     try testing.expect(mgr.isActive(1));
     try testing.expect(mgr.cameras[1].hasTag("main"));
 
-    // So does every later reseed (hot reload, loadGameState, JSON patch).
+    // So does every later reseed (hot reload, loadGameState).
     game.seedCameraFromComponent();
     try testing.expect(mgr.isActive(1));
     try testing.expect(mgr.cameras[1].hasTag("main"));
@@ -927,25 +849,6 @@ test "camera reseed: a Camera with an empty tag still releases its slot (#965)" 
     try testing.expect(!mgr.isActive(2));
 }
 
-test "camera patch: a null viewport on an ignored duplicate main keeps the winner's viewport (#965)" {
-    var game = CameraTestGame.init(testing.allocator);
-    defer game.deinit();
-    const cam0 = &game.getCameraManager().cameras[0];
-
-    const first = game.createEntity();
-    game.setPosition(first, .{ .x = 0, .y = 0 });
-    game.addComponent(first, engine.Camera{ .viewport = .{ .x = 0, .y = 0, .width = 320, .height = 240 } });
-    const dup = game.createEntity();
-    game.setPosition(dup, .{ .x = 0, .y = 0 });
-    game.addComponent(dup, engine.Camera{});
-    game.seedCameraFromComponent();
-    try testing.expectEqual(@as(i32, 320), cam0.screen_viewport.?.width);
-
-    try game.applyCameraComponentJson(dup, "{\"viewport\": null}");
-    try testing.expect(cam0.screen_viewport != null);
-    try testing.expectEqual(@as(i32, 320), cam0.screen_viewport.?.width);
-}
-
 test "camera reseed: a seeded slot the game reconfigured is kept (#965)" {
     var game = CameraTestGame.init(testing.allocator);
     defer game.deinit();
@@ -1009,41 +912,11 @@ test "camera reseed: slot-0 viewport is released only when the seed set it (#965
     try testing.expectEqual(@as(i32, 400), cam0.screen_viewport.?.width);
 
     // An authored viewport is applied, then released once it is gone.
-    try game.applyCameraComponentJson(main_ent, "{\"viewport\": {\"x\": 1, \"y\": 2, \"width\": 30, \"height\": 40}}");
+    game.getComponent(main_ent, engine.Camera).?.viewport = .{ .x = 1, .y = 2, .width = 30, .height = 40 };
+    game.seedCameraFromComponent();
     try testing.expectEqual(@as(i32, 30), cam0.screen_viewport.?.width);
     game.getComponent(main_ent, engine.Camera).?.viewport = null;
     game.seedCameraFromComponent();
-    try testing.expect(cam0.screen_viewport == null);
-
-    // An explicit `"viewport": null` patch clears even a game-set viewport.
-    cam0.screen_viewport = .{ .x = 0, .y = 0, .width = 400, .height = 600 };
-    try game.applyCameraComponentJson(main_ent, "{\"viewport\": null}");
-    try testing.expect(cam0.screen_viewport == null);
-}
-
-test "camera patch: a null viewport on an ignored duplicate main keeps the game's slot-0 viewport (#969)" {
-    var game = CameraTestGame.init(testing.allocator);
-    defer game.deinit();
-    const cam0 = &game.getCameraManager().cameras[0];
-
-    // The winning main authors no viewport; the game owns slot 0's (a
-    // split pane).
-    const winner = game.createEntity();
-    game.setPosition(winner, .{ .x = 0, .y = 0 });
-    game.addComponent(winner, engine.Camera{});
-    const dup = game.createEntity();
-    game.setPosition(dup, .{ .x = 0, .y = 0 });
-    game.addComponent(dup, engine.Camera{});
-    cam0.screen_viewport = .{ .x = 0, .y = 0, .width = 400, .height = 600 };
-    game.seedCameraFromComponent();
-
-    // A null patch on the ignored duplicate leaves the game's viewport.
-    try game.applyCameraComponentJson(dup, "{\"viewport\": null}");
-    try testing.expect(cam0.screen_viewport != null);
-    try testing.expectEqual(@as(i32, 400), cam0.screen_viewport.?.width);
-
-    // The same patch on the winner clears it.
-    try game.applyCameraComponentJson(winner, "{\"viewport\": null}");
     try testing.expect(cam0.screen_viewport == null);
 }
 
@@ -1191,27 +1064,6 @@ test "scene JSONC: an authored Camera \"tag\" seeds the inline bounded field" {
     // The primary authoring channel parsed the string into the bounded field
     // (not silently defaulted to "main").
     try testing.expectEqualStrings("sky_parallax", found.?.tagSlice());
-}
-
-test "applyCameraComponentJson: a \"tag\" patch updates the bounded field and merges" {
-    var game = CameraTestGame.init(testing.allocator);
-    defer game.deinit();
-
-    const cam_ent = game.createEntity();
-    game.setPosition(cam_ent, .{ .x = 0, .y = 0 });
-    game.addComponent(cam_ent, engine.Camera{ .zoom = 1.0 }); // default tag "main"
-
-    const patch = try testing.allocator.dupe(u8, "{\"tag\":\"sky\"}");
-    try game.applyCameraComponentJson(cam_ent, patch);
-    testing.allocator.free(patch);
-
-    const comp = game.getComponent(cam_ent, engine.Camera).?;
-    try testing.expectEqualStrings("sky", comp.tagSlice());
-    try testing.expectEqual(@as(f32, 1.0), comp.zoom); // zoom untouched by a tag-only patch
-
-    // A wrong-shaped tag is a validation failure, entity untouched.
-    try expectRejected(&game, cam_ent, "{\"tag\":5}");
-    try testing.expectEqualStrings("sky", game.getComponent(cam_ent, engine.Camera).?.tagSlice());
 }
 
 test "camera seed: an OLD non-tagged manager falls back to the single-camera seed (compiles)" {

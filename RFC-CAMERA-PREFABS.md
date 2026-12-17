@@ -9,9 +9,9 @@
 > labelle, together with the engine's studio editor bridge (`editor_api.zig`,
 > the `editor_*` exports, the scene digest and apply-while-paused). The studio
 > sections below are kept as design history only. What remains in the engine
-> is the `Camera` component itself: seed-on-load, the JSON patch API
-> (`Game.applyCameraComponentJson`), default-camera insertion (#564), save/load
-> and the tagged camera slots.
+> is the `Camera` component itself: seed-on-load, default-camera insertion
+> (#564), save/load and the tagged camera slots. The JSON patch API
+> (`Game.applyCameraComponentJson`) was removed in 8.0.0 (#951).
 
 ## Problem
 

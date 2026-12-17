@@ -10,6 +10,12 @@ and [reproducible probes](docs/investigations/rfc-793/README.md). That record
 describes engine `46677c9` (v2.18.0); the "current baseline" below has been
 re-verified against engine `main` at `be0991e` (v4.1.1).
 
+> **Update (8.0.0):** the runtime hot-reload APIs this RFC cites
+> (`Game.reloadPrefabSource` with its live-instance refresh in
+> `prefab_refresh.zig`, and `Game.loadAnimationDefSource` with its
+> `anim_def_name` walk) were removed in 8.0.0 (#951). References to them
+> below are design history.
+
 Since the investigation, three engine PRs landed the first implementation stages:
 [#870](https://github.com/labelle-toolkit/labelle-engine/pull/870) (standalone
 `animation/` definition package), [#871](https://github.com/labelle-toolkit/labelle-engine/pull/871)

@@ -388,24 +388,11 @@ pub fn build(b: *std.Build) void {
         // integration through a recording renderer + mock font backend.
         "test/ui_draw_list_test.zig",
         // Built-in `Camera` component (#714/#723/#724/#564): seed-on-load,
-        // JSON patch, default-camera insertion, save/load, tagged slots.
+        // default-camera insertion, save/load, tagged slots.
         "test/camera_component_test.zig",
-        // Runtime hot-reload Game API: named runtime animation defs
-        // (`loadAnimationDefSource`) + early `reloadPrefabSource` push.
-        "test/runtime_reload_test.zig",
-        // Runtime scene-source override map: set →
-        // load consults override (loadSceneFromSource by loading scene
-        // name, loadSceneFile includes by path stem); replace frees the
-        // previous source.
-        "test/scene_source_override_test.zig",
         // `Game.setStateOwned`: game-owned copy of runtime-sourced state
         // names (loader meta.initial_state, PR #599 UAF-safe ordering).
         "test/set_state_owned_test.zig",
-        // `Game.reloadPrefabSource` (#691) — bounded live-instance
-        // refresh: declared-transient diff on roots + local_path-matched
-        // children, runtime-attached survival, entity-ref preservation,
-        // reference-mode override re-merge, length-gated structural edits.
-        "test/prefab_refresh_test.zig",
         // #701 — destroyEntity/destroyEntityOnly unlink the destroyed
         // entity from its parent's `Children` list (stale-id/alias hole).
         // The cascade iterates a snapshot so the per-child unlink can't
@@ -603,7 +590,7 @@ pub fn build(b: *std.Build) void {
             if (std.mem.eql(u8, test_file, related)) component_regressions.dependOn(&run.step);
         }
         if (std.mem.startsWith(u8, test_file, "test/save_") or std.mem.eql(u8, test_file, "test/storage_serialization_test.zig")) save_regressions.dependOn(&run.step);
-        for ([_][]const u8{ "test/shader_material_test.zig", "test/scene_test.zig", "test/scene_lifecycle_events_test.zig", "test/scene_teardown_test.zig", "test/prefab_refresh_test.zig", "test/jsonc/deserializer_test.zig", "test/set_material_test.zig" }) |related| {
+        for ([_][]const u8{ "test/shader_material_test.zig", "test/scene_test.zig", "test/scene_lifecycle_events_test.zig", "test/scene_teardown_test.zig", "test/jsonc/deserializer_test.zig", "test/set_material_test.zig" }) |related| {
             if (std.mem.eql(u8, test_file, related)) shader_regressions.dependOn(&run.step);
         }
         if (std.mem.eql(u8, test_file, "test/shader_material_test.zig")) b.step("test-shader-material", "Execute shader ownership and lifecycle tests").dependOn(&run.step);
