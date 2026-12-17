@@ -38,6 +38,8 @@
 
 const std = @import("std");
 const font_types = @import("font_types");
+/// The engine texture handle (labelle-gfx#328 phase 4).
+pub const TextureId = @import("labelle-core").TextureId;
 
 // ─── Geometry / color ──────────────────────────────────────────────────────
 
@@ -167,9 +169,9 @@ pub fn convertCommand(cmd: anytype) ?UiDrawCmd {
 /// scalars copy. Game-side glue building the kit's `FontResolver` reads
 /// them straight off this struct.
 pub const BakedUiFont = struct {
-    /// Renderer texture handle (`u32`, the engine-wide texture id shape).
+    /// Renderer texture handle, as `createTextureFromPixels` returned it.
     /// Re-minted by `reuploadUiFonts` after a GPU surface loss.
-    texture_id: u32,
+    texture_id: TextureId,
     atlas_width: u32,
     atlas_height: u32,
 
@@ -289,7 +291,7 @@ pub const ResolvedUiFrame = struct {
     frame_w: f32,
     frame_h: f32,
     /// Renderer texture id of the atlas the frame lives in.
-    texture_id: u32,
+    texture_id: TextureId,
     /// Pixel dims of that atlas texture.
     atlas_width: f32,
     atlas_height: f32,
@@ -305,7 +307,7 @@ pub const UiRenderOptions = struct {
     /// Optional (not a `0` sentinel): `0` is a VALID texture handle on some
     /// backends (bgfx can bind an atlas at handle 0), so treating it as
     /// "missing" would drop every themed quad — see #771 review.
-    atlas_texture: ?u32 = null,
+    atlas_texture: ?TextureId = null,
     /// Pixel dims of that atlas texture — needed to turn the kit's
     /// normalised UVs into the pixel-space source rects the backend's
     /// `drawTexturePro` takes. `0` → textured quads are skipped.
@@ -324,7 +326,7 @@ pub const UiRenderOptions = struct {
 /// Walk `cmds` in order (painter's order — the kit emits parents first) and
 /// issue draw calls on `sink`. `sink` is any type providing:
 ///
-///   fn drawTexturedQuad(sink, texture_id: u32, src_px: UiRect, dst: UiRect, tint: UiRgba8) void
+///   fn drawTexturedQuad(sink, texture_id: TextureId, src_px: UiRect, dst: UiRect, tint: UiRgba8) void
 ///   fn drawSolidRect(sink, dst: UiRect, color: UiRgba8) void
 ///
 /// (`src_px` is in texture pixels, matching the backend `drawTexturePro`

@@ -16,7 +16,7 @@
 //! to a no-op (`game.drawMesh` is `@hasDecl`-gated), so the sim still runs.
 //!
 //! v1 limitations (tracked on #750): a solid-colour particle submits
-//! `texture_id = 0` and relies on the renderer's white/untextured handling;
+//! `TextureId.invalid` (0) and relies on the renderer's white/untextured handling;
 //! `sprite_frame` selects a texture id but the atlas binding that maps a
 //! frame to a real GPU texture is a plugin/render concern. Particles draw in
 //! the primary camera transform (not per-layer-culled like tilemaps) — a
@@ -24,6 +24,7 @@
 
 const std = @import("std");
 const particles = @import("particles.zig");
+const TextureId = @import("atlas.zig").TextureId;
 
 const RenderData = particles.RenderData;
 const Color = particles.Color;
@@ -129,7 +130,10 @@ fn renderSystem(game: anytype, sys: anytype) void {
 
     // All particles of one emitter share a texture (its `sprite_frame`, or 0
     // for a solid-colour quad), so the whole emitter batches together.
-    const texture_id: u32 = sys.config.sprite_frame orelse 0;
+    // `sprite_frame` is authored data (a `u32` in the scene), so it is
+    // retagged here, at the one place it becomes a texture handle (see the
+    // v1 limitations above); a solid quad is `.invalid` (0), as before.
+    const texture_id: TextureId = if (sys.config.sprite_frame) |f| @fromBackingInt(f) else .invalid;
 
     // Stack batch — flushed via `drawMesh` when full and once at the end.
     var positions: [quad_batch * 8]f32 = undefined;

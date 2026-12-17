@@ -28,7 +28,7 @@ const UiRenderOptions = engine.UiRenderOptions;
 
 // ─── A recording sink for the pure renderer loop ───────────────────────────
 
-const TexCall = struct { tex: u32, src: UiRect, dst: UiRect, tint: UiRgba8 };
+const TexCall = struct { tex: core.TextureId, src: UiRect, dst: UiRect, tint: UiRgba8 };
 const RectCall = struct { dst: UiRect, color: UiRgba8 };
 
 const RecordingSink = struct {
@@ -36,7 +36,7 @@ const RecordingSink = struct {
     rect: *std.ArrayListUnmanaged(RectCall),
     alloc: std.mem.Allocator,
 
-    pub fn drawTexturedQuad(self: RecordingSink, tex: u32, src: UiRect, dst: UiRect, tint: UiRgba8) void {
+    pub fn drawTexturedQuad(self: RecordingSink, tex: core.TextureId, src: UiRect, dst: UiRect, tint: UiRgba8) void {
         self.tex.append(self.alloc, .{ .tex = tex, .src = src, .dst = dst, .tint = tint }) catch {};
     }
     pub fn drawSolidRect(self: RecordingSink, dst: UiRect, color: UiRgba8) void {
@@ -62,7 +62,7 @@ fn fixtureFont() BakedUiFont {
         .{ .first = 'W', .second = 'i', .advance = -3 },
     };
     return .{
-        .texture_id = 99,
+        .texture_id = @fromBackingInt(99),
         .atlas_width = 16,
         .atlas_height = 10,
         .atlas_rgba = &.{}, // fixture: no reupload path exercised here.
@@ -95,12 +95,12 @@ test "textured_quad maps normalised UV to pixel source rect against the atlas" {
         RecordingSink{ .tex = &tex, .rect = &rect, .alloc = testing.allocator },
         &fonts,
         &cmds,
-        .{ .atlas_texture = 7, .atlas_width = 256, .atlas_height = 128 },
+        .{ .atlas_texture = @fromBackingInt(7), .atlas_width = 256, .atlas_height = 128 },
     );
 
     try testing.expectEqual(@as(usize, 1), tex.items.len);
     const c = tex.items[0];
-    try testing.expectEqual(@as(u32, 7), c.tex);
+    try testing.expectEqual(@as(u32, 7), c.tex.toInt());
     // src = uv * atlas dims: x=0.25*256=64, y=0.5*128=64, w=0.5*256=128, h=0.5*128=64
     try testing.expectApproxEqAbs(@as(f32, 64), c.src.x, 0.001);
     try testing.expectApproxEqAbs(@as(f32, 64), c.src.y, 0.001);
@@ -167,7 +167,7 @@ test "text_line walks glyphs with kerning, advance, scale, and baseline" {
 
     try testing.expectEqual(@as(usize, 2), tex.items.len);
     // Both glyphs sample the FONT atlas texture (99), not the theme atlas.
-    try testing.expectEqual(@as(u32, 99), tex.items[0].tex);
+    try testing.expectEqual(@as(u32, 99), tex.items[0].tex.toInt());
     // 'W' src rect = its atlas pixel rect (4,0)-(16,10) → x=4 w=12 h=10.
     try testing.expectApproxEqAbs(@as(f32, 4), tex.items[0].src.x, 0.001);
     try testing.expectApproxEqAbs(@as(f32, 12), tex.items[0].src.w, 0.001);
@@ -228,10 +228,10 @@ test "textured_quad still draws when the atlas is bound at handle 0" {
         RecordingSink{ .tex = &tex, .rect = &rect, .alloc = testing.allocator },
         &fonts,
         &cmds,
-        .{ .atlas_texture = 0, .atlas_width = 64, .atlas_height = 64 },
+        .{ .atlas_texture = @fromBackingInt(0), .atlas_width = 64, .atlas_height = 64 },
     );
     try testing.expectEqual(@as(usize, 1), tex.items.len);
-    try testing.expectEqual(@as(u32, 0), tex.items[0].tex);
+    try testing.expectEqual(@as(u32, 0), tex.items[0].tex.toInt());
 }
 
 test "NaN color components quantise to 0 instead of panicking" {
@@ -265,7 +265,7 @@ test "corrupt glyph metrics (u1<u0) are skipped without underflow-panicking" {
     };
     var fonts: UiFontStore = .empty;
     try fonts.fonts.put(testing.allocator, "bad", .{
-        .texture_id = 99,
+        .texture_id = @fromBackingInt(99),
         .atlas_width = 16,
         .atlas_height = 10,
         .atlas_rgba = &.{},
@@ -408,7 +408,7 @@ fn RecordingRender(comptime Entity: type) type {
         ) void {
             if (self.first_ui_after_render == null) self.first_ui_after_render = self.render_count > 0;
             self.tex_calls.append(self.alloc, .{
-                .tex = tex,
+                .tex = @fromBackingInt(tex),
                 .src = .{ .x = sx, .y = sy, .w = sw, .h = sh },
                 .dst = .{ .x = dx, .y = dy, .w = dw, .h = dh },
                 .tint = .{ .r = r, .g = g, .b = b, .a = a },
@@ -502,7 +502,7 @@ test "bakeUiFont rasterises through the backend and retains glyph tables" {
     try testing.expectEqual(@as(?u32, 0), f.glyphIndex('A'));
     try testing.expect(f.glyphIndex('Z') == null);
     // The renderer minted a texture id for the expanded RGBA atlas.
-    try testing.expect(f.texture_id >= 1000);
+    try testing.expect(f.texture_id.toInt() >= 1000);
 }
 
 test "multiple submits in one frame accumulate without leaking the default-font dupe" {
@@ -535,7 +535,7 @@ test "resolveUiFrame derives UVs from logical dims (catalog-atlas path, no rende
     // resolve — the pre-fix code queried getTextureInfo and got null here.
     const mgr = game.getTextureManager();
     const atlas = try mgr.addAtlas("theme");
-    atlas.texture_id = 0; // bound at handle 0 — also the #1 case.
+    atlas.texture_id = @fromBackingInt(0); // bound at handle 0 — also the #1 case.
     atlas.logical_width = 256;
     atlas.logical_height = 128;
     atlas.texture_scale_x = 1.0;
@@ -551,7 +551,7 @@ test "resolveUiFrame derives UVs from logical dims (catalog-atlas path, no rende
     // physical atlas dims = logical × scale (scale 1 here).
     try testing.expectApproxEqAbs(@as(f32, 256), frame.atlas_width, 0.001);
     try testing.expectApproxEqAbs(@as(f32, 128), frame.atlas_height, 0.001);
-    try testing.expectEqual(@as(u32, 0), frame.texture_id);
+    try testing.expectEqual(@as(u32, 0), frame.texture_id.toInt());
 }
 
 test "resolveUiFrame prefers a UI atlas, findSprite the world atlas, on a shared frame name (#962)" {
@@ -561,14 +561,14 @@ test "resolveUiFrame prefers a UI atlas, findSprite the world atlas, on a shared
     const mgr = game.getTextureManager();
     for ([_][]const u8{ "world", "theme" }, [_]u32{ 1, 2 }) |name, tex| {
         const atlas = try mgr.addAtlas(name);
-        atlas.texture_id = tex;
+        atlas.texture_id = @fromBackingInt(tex);
         atlas.logical_width = 64;
         atlas.logical_height = 64;
         try atlas.addSprite("panel", .{ .x = 0, .y = 0, .width = 8, .height = 8 });
     }
     try game.markUiAtlas("theme");
-    try testing.expectEqual(@as(u32, 2), game.resolveUiFrame("panel").?.texture_id);
-    try testing.expectEqual(@as(u32, 1), game.findSprite("panel").?.texture_id);
+    try testing.expectEqual(@as(u32, 2), game.resolveUiFrame("panel").?.texture_id.toInt());
+    try testing.expectEqual(@as(u32, 1), game.findSprite("panel").?.texture_id.toInt());
 }
 
 test "resolveUiFrame returns null when the atlas JSON omitted meta.size" {
@@ -598,7 +598,7 @@ test "reuploadUiFonts re-mints texture ids from the retained RGBA after surface 
     // A fresh handle was minted (RecordingRender increments), proving the
     // retained RGBA drove a real re-upload rather than a stale handle.
     try testing.expect(after != before);
-    try testing.expect(after >= 1000);
+    try testing.expect(after.toInt() >= 1000);
 }
 
 test "submit + render draws the UI DrawList after the world pass, then drains" {

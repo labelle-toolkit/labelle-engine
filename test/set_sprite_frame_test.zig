@@ -61,12 +61,14 @@ fn FrameRenderer(comptime Entity: type) type {
             display_height: f32 = 0,
         };
 
-        pub const TextureId = enum(u32) { none = 0, _ };
+        // The real renderer (labelle-gfx) keys sprites on core's
+        // `TextureId`; `normalizeHandle` refuses any other enum (#326).
+        pub const TextureId = core.TextureId;
 
         pub const Sprite = struct {
             sprite_name: []const u8 = "",
             source_rect: ?SourceRect = null,
-            texture: TextureId = .none,
+            texture: TextureId = .invalid,
             visible: bool = true,
             z_index: i16 = 0,
             layer: enum { default } = .default,
@@ -134,7 +136,7 @@ const FrameTextureId = FrameRenderer(MockEcs.Entity).TextureId;
 /// without re-running TexturePacker.
 fn seedAtlas(game: *TestGame, scale: f32) !void {
     const atlas = try game.getTextureManager().addAtlas("chars");
-    atlas.texture_id = 7;
+    atlas.texture_id = @fromBackingInt(7);
     atlas.texture_scale_x = scale;
     atlas.texture_scale_y = scale;
     // Frame keys are string literals — `addAtlas` doesn't own its keys.

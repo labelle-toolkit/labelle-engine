@@ -59,7 +59,7 @@ fn trimmedFrame() FindSpriteResult {
             .offset_y = 9,
             .trimmed = true,
         },
-        .texture_id = 7,
+        .texture_id = @fromBackingInt(7),
     };
 }
 

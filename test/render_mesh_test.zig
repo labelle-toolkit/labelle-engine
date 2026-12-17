@@ -151,7 +151,7 @@ const FakeMeshPlugin = struct {
         const indices = [_]u16{ 0, 1, 2, 0, 2, 3 };
 
         pub fn renderMeshes(game: anytype) void {
-            game.drawMesh(77, &positions, &uvs, &colors, &indices, .additive);
+            game.drawMesh(@fromBackingInt(77), &positions, &uvs, &colors, &indices, .additive);
         }
     };
 };
@@ -166,7 +166,7 @@ test "drawMesh forwards a textured mesh to the renderer" {
     const col = [_]u32{ 0, 0, 0 };
     const idx = [_]u16{ 0, 1, 2 }; // 1 triangle
 
-    game.drawMesh(42, &pos, &uv, &col, &idx, .normal);
+    game.drawMesh(@fromBackingInt(42), &pos, &uv, &col, &idx, .normal);
 
     const calls = game.renderer.mesh_calls.items;
     try testing.expectEqual(@as(usize, 1), calls.len);
@@ -227,5 +227,5 @@ test "drawMesh is a no-op on a renderer without drawMesh (back-compat)" {
     const uv = [_]f32{ 0, 0, 1, 0, 1, 1 };
     const col = [_]u32{ 0, 0, 0 };
     const idx = [_]u16{ 0, 1, 2 };
-    game.drawMesh(1, &pos, &uv, &col, &idx, .normal); // no crash, no effect
+    game.drawMesh(@fromBackingInt(1), &pos, &uv, &col, &idx, .normal); // no crash, no effect
 }

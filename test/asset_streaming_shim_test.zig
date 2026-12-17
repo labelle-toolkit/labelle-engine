@@ -345,7 +345,7 @@ test "shim: loadAtlasIfNeeded derives texture_scale from the catalog texture's r
     // Queried with the CATALOG handle (the mock backend's first upload).
     try testing.expectEqual(@as(u32, 900), @backingInt(game.renderer.last_info_query.?));
     const found = game.findSprite("hero").?;
-    try testing.expectEqual(@as(u32, 900), found.texture_id);
+    try testing.expectEqual(@as(u32, 900), found.texture_id.toInt());
     try testing.expectEqual(@as(f32, 0.5), found.texture_scale_x);
     try testing.expectEqual(@as(f32, 0.5), found.texture_scale_y);
 }
@@ -389,7 +389,7 @@ test "bridgeAllReadyImageAssets: a per-tick rebind derives texture_scale from re
     game.bridgeAllReadyImageAssets();
 
     const found = game.findSprite("hero").?;
-    try testing.expectEqual(@as(u32, 900), found.texture_id);
+    try testing.expectEqual(@as(u32, 900), found.texture_id.toInt());
     try testing.expectEqual(@as(f32, 0.25), found.texture_scale_x);
     try testing.expectEqual(@as(f32, 0.25), found.texture_scale_y);
 }
@@ -575,27 +575,27 @@ test "shim: double register through the shim is tolerated" {
 
 // ── Standalone in-memory texture upload (render-mesh seam, gfx#290) ──
 //
-// `Game.loadTextureFromMemory(file_type, data) → u32` is the plugin
-// entry point (labelle-spine uploads an atlas PNG and hands the numeric
-// id to `game.drawMesh`). Unlike the atlas shim it does NOT go through
-// the catalog — it forwards straight to `renderer.loadTextureFromMemory`
-// and normalises the returned `TextureId` enum to a plain `u32`.
+// `Game.loadTextureFromMemory(file_type, data) → core.TextureId` is the
+// plugin entry point (labelle-spine uploads an atlas PNG and hands the id
+// to `game.drawMesh`, which takes the same `TextureId`). Unlike the atlas
+// shim it does NOT go through the catalog — it forwards straight to
+// `renderer.loadTextureFromMemory`.
 
-test "texture: loadTextureFromMemory forwards to renderer and returns u32 id" {
+test "texture: loadTextureFromMemory forwards to renderer and returns a TextureId" {
     var game = TestGame.init(testing.allocator);
     defer game.deinit();
 
     const png_bytes: []const u8 = "fake-atlas-png";
-    const id: u32 = try game.loadTextureFromMemory(file_type, png_bytes);
+    const id = try game.loadTextureFromMemory(file_type, png_bytes);
 
-    // The mock renderer hands back `TextureId(77)`; the wrapper must
-    // normalise the enum to the raw u32 `drawMesh` expects.
+    // The mock renderer hands back `TextureId(77)`; the wrapper returns
+    // it as the engine's `TextureId`, the type `drawMesh` takes.
     try testing.expectEqual(
         MockRenderer(MockEcs.Entity).mock_tex_id,
-        id,
+        id.toInt(),
     );
     // Sanity: the returned handle is a valid (non-`invalid`) id.
-    try testing.expect(id != 0);
+    try testing.expect(id != .invalid);
 }
 
 // ── Audio shim (Phase 4, #447) ──
@@ -919,13 +919,13 @@ test "game.unloadTexture round-trips the handle loadTextureFromMemory returned" 
     defer game.deinit();
 
     const handle = try game.loadTextureFromMemory("png", fake_png);
-    try testing.expectEqual(@as(u32, MockRenderer(MockEcs.Entity).mock_tex_id), handle);
-    try testing.expectEqual(@TypeOf(handle), u32);
+    try testing.expectEqual(@as(u32, MockRenderer(MockEcs.Entity).mock_tex_id), handle.toInt());
+    try testing.expectEqual(@TypeOf(handle), core.TextureId);
 
     game.unloadTexture(handle);
 
     try testing.expectEqual(@as(u32, 1), game.renderer.unload_calls);
-    try testing.expectEqual(handle, @backingInt(game.renderer.last_unloaded.?));
+    try testing.expectEqual(handle, game.renderer.last_unloaded.?);
 }
 
 test "game.unloadTexture is a silent no-op on a renderer without the seam" {
@@ -1013,4 +1013,62 @@ test "normalizeHandle: enum caller -> INT target" {
     const in: E = @fromBackingInt(@intCast(77));
     const out = engine.normalizeTextureHandle(u32, in);
     try testing.expectEqual(@as(u32, 77), out);
+}
+
+// labelle-gfx#326: the enum -> enum branch exists only for a `TextureId`
+// from ANOTHER instance of labelle-core (a generated build that does not
+// unify core). A `BackendTextureId` is a different id space; passing one
+// where a `TextureId` is expected must not compile, on any call site.
+// Zig has no in-test compile-error check, so the rule itself is tested
+// through the predicate `normalizeTextureHandle` enforces at comptime.
+
+const OtherCore = struct {
+    pub const TextureId = enum(u32) { invalid = 0, _ };
+    pub const BackendTextureId = enum(u32) { none = 0, _ };
+};
+
+test "normalizeHandle: TextureId from another core instance converts (#326)" {
+    const in: OtherCore.TextureId = @fromBackingInt(1234);
+    const out = engine.normalizeTextureHandle(core.TextureId, in);
+    try testing.expectEqual(core.TextureId, @TypeOf(out));
+    try testing.expectEqual(@as(u32, 1234), out.toInt());
+    try testing.expect(engine.textureHandleConversionAllowed(core.TextureId, OtherCore.TextureId));
+    try testing.expect(engine.textureHandleConversionAllowed(OtherCore.TextureId, core.TextureId));
+}
+
+test "normalizeHandle: BackendTextureId is refused as a TextureId (#326)" {
+    // Both directions, both core instances, and into an integer seam.
+    try testing.expect(!engine.textureHandleConversionAllowed(core.TextureId, core.BackendTextureId));
+    try testing.expect(!engine.textureHandleConversionAllowed(core.BackendTextureId, core.TextureId));
+    try testing.expect(!engine.textureHandleConversionAllowed(core.TextureId, OtherCore.BackendTextureId));
+    try testing.expect(!engine.textureHandleConversionAllowed(OtherCore.TextureId, core.BackendTextureId));
+    try testing.expect(!engine.textureHandleConversionAllowed(u32, core.BackendTextureId));
+    // An unrelated enum is not a TextureId either.
+    const Other = enum(u32) { a = 0, _ };
+    try testing.expect(!engine.textureHandleConversionAllowed(core.TextureId, Other));
+}
+
+test "normalizeHandle: the legitimate conversions stay allowed (#326)" {
+    try testing.expect(engine.textureHandleConversionAllowed(core.TextureId, core.TextureId));
+    try testing.expect(engine.textureHandleConversionAllowed(core.BackendTextureId, core.BackendTextureId));
+    try testing.expect(engine.textureHandleConversionAllowed(core.TextureId, u32));
+    try testing.expect(engine.textureHandleConversionAllowed(u32, core.TextureId));
+    try testing.expect(engine.textureHandleConversionAllowed(core.TextureId, comptime_int));
+}
+
+test "TextureSeamParam: a concrete seam keeps its type, an anytype seam gets TextureId" {
+    const R = struct {
+        fn concreteInt(_: *@This(), id: u32) void {
+            _ = id;
+        }
+        fn concreteTyped(_: *@This(), id: core.TextureId) void {
+            _ = id;
+        }
+        fn generic(_: *@This(), id: anytype) void {
+            _ = id;
+        }
+    };
+    try testing.expectEqual(u32, engine.TextureSeamParam(R.concreteInt));
+    try testing.expectEqual(core.TextureId, engine.TextureSeamParam(R.concreteTyped));
+    try testing.expectEqual(core.TextureId, engine.TextureSeamParam(R.generic));
 }
