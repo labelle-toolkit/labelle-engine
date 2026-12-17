@@ -119,7 +119,7 @@ pub fn Mixin(comptime Game: type) type {
             for (anim.frames, 0..) |key, index| {
                 if (!hasResidentFrame(self, key)) {
                     if (uiAtlasWith(self, key)) |ui_atlas| {
-                        self.log.err("animation '{s}', clip '{s}', frame {d}: atlas key '{s}' is only in UI atlas '{s}', which world sprites skip (markUiAtlas)", .{ anim.definition, anim.clip, index, key, ui_atlas });
+                        self.log.err("animation '{s}', clip '{s}', frame {d}: atlas key '{s}' is not in a resident world atlas; UI atlas '{s}' has it, but world sprites skip UI atlases (markUiAtlas)", .{ anim.definition, anim.clip, index, key, ui_atlas });
                     } else {
                         self.log.err("animation '{s}', clip '{s}', frame {d}: atlas key '{s}' not found", .{ anim.definition, anim.clip, index, key });
                     }
