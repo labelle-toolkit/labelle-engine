@@ -7,6 +7,9 @@ pub const fileInfo = @import("storage/file_info.zig");
 pub const dataRoot = @import("storage/data_root.zig");
 pub const Web = @import("storage/web.zig").Web;
 pub const Default = @import("storage/default.zig").Default;
+pub const DefaultWith = @import("storage/default.zig").DefaultWith;
+pub const DefaultConfig = @import("storage/default.zig").Config;
+pub const webBindings = @import("storage/default.zig").webBindings;
 
 pub const Error = error{
     InvalidName,

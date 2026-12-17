@@ -31,8 +31,18 @@ data streams are rejected. `.meta` has no special status: `colony.json` and
 modification timestamps in nanoseconds; order is unspecified. Delete is
 idempotent. Reads enforce an inclusive size cap, including zero-byte blobs.
 
-`storage.Default(Backend).init(allocator, options)` selects native files or
-`Backend.PersistentStorage` on emscripten. `options.app_id` is a stable namespace;
+`storage.DefaultWith(.{ .web_bindings = Bindings }).init(allocator, options)`
+selects native files, or on emscripten the browser bindings of the Web
+provider the project selected (labelle-web's `storage` module). Generated code
+passes them, so browser saves never depend on the renderer, and a renderer with
+no `PersistentStorage` declaration works (#977, epic labelle-bgfx#301). Without
+`web_bindings`, `DefaultWith` falls back to the legacy `backend` lookup.
+`storage.Default(Backend)` is that legacy form: it uses
+`Backend.PersistentStorage` on emscripten, and `Unavailable` without it. It
+stays while released backends still ship bindings (labelle-bgfx before #304),
+and goes in the next engine major. The provider's bindings win when both exist.
+The store's lifetime is the selected instance's: the provider bindings hold
+no state of their own, and `deinit` releases only the namespace. `options.app_id` is a stable namespace;
 `options.native_directory` preserves an existing game save location. Relative
 legacy paths resolve once at initialization. `options.platform_root` is an
 app-private root the platform package supplies (on Android, the activity's
@@ -125,6 +135,9 @@ Coverage includes reopen, multi-save, overwrite, metadata independence,
 idempotent delete, size errors, a failed flush preserving old content,
 temporary-file isolation, stable roots, async completion, malformed results,
 and allocation-failure cleanup.
+
+The compile fixture checks both paths: `storage.Web(bindings)` directly, and
+`DefaultWith` with provider bindings and a renderer that declares nothing.
 
 Compile the actual cross-repo bindings (object-only; no emcc link). Replace
 `<labelle-web-checkout>` with the path to your labelle-web checkout:
