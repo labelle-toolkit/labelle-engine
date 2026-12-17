@@ -367,6 +367,10 @@ pub fn build(b: *std.Build) void {
         // `yAxis()` accessor + additive `screenToLogical` picking path
         // (RFC §3, Q1→(b), Q3). Raw `screenToDesign` stays unchanged.
         "test/y_axis_test.zig",
+        // #984 — a visual component added / removed through the generic
+        // `addComponent` / `setComponent` / `removeComponent` path is
+        // (un)registered with the renderer, like `addShape` / `removeShape`.
+        "test/visual_component_tracking_test.zig",
         // #852 — screen coordinate spaces: `getMouseDesign` /
         // `getMouseLogical` (input mapped out of the backend's own space),
         // `designToScreen` / `logicalToScreen` (the inverse), and the

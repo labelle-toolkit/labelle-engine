@@ -21,6 +21,20 @@ pub fn Mixin(comptime Game: type) type {
     const Parent = Game.ParentComp;
     const Children = Game.ChildrenComp;
 
+    // Visual components the renderer draws only once the entity is
+    // registered via `renderer.trackEntity`. `addSprite` / `addShape` /
+    // `addText` / `addIcon` do that; the generic `addComponent` /
+    // `setComponent` / `removeComponent` must too, or a visual added
+    // through them is simulated but silently never drawn (and one removed
+    // through them stays registered). `Text` / `Icon` are `void` on
+    // renderers that ship no such visual.
+    const visual_types = .{
+        .{ Game.SpriteComp, .sprite },
+        .{ Game.ShapeComp, .shape },
+        .{ Game.TextComp, .text },
+        .{ Game.IconComp, .sprite },
+    };
+
     return struct {
         /// Register a matching participant during preparation, never in a query.
         pub fn trackPositionRevision(self: *Game, entity: Entity) !?u64 {
@@ -408,6 +422,7 @@ pub fn Mixin(comptime Game: type) type {
                 if (@TypeOf(component) == Position) invalidatePosition(self, entity);
                 if (@TypeOf(component) == Children) self.active_world.position_revisions.invalidateHierarchy();
             }
+            trackVisual(self, entity, @TypeOf(component));
             // Tag-set membership may have changed — invalidate rosters
             // (#653). Over-invalidation on a re-add is safe: it just
             // forces the next `entitiesWith` read to re-query.
@@ -443,7 +458,10 @@ pub fn Mixin(comptime Game: type) type {
             // update does not — only invalidate rosters in the former
             // case so per-field updates via `setComponent` don't thrash
             // the cache (#653).
-            if (!is_update) self.bumpRoster();
+            if (!is_update) {
+                trackVisual(self, entity, T);
+                self.bumpRoster();
+            }
             notifyComponentChanged(self, entity, component);
             if (T == Position) self.renderer.markPositionDirtyWithChildren(EcsImpl, self.ecs_backend, entity);
             emitChange(self, entity, T, if (is_update) .set else .added);
@@ -541,10 +559,33 @@ pub fn Mixin(comptime Game: type) type {
             } else {
                 if (T == Position) invalidatePosition(self, entity);
                 if (T == Children) self.active_world.position_revisions.invalidateHierarchy();
+                if (comptime isVisual(T)) self.renderer.untrackEntity(entity);
                 self.ecs_backend.removeComponent(entity, T);
             }
             // Tag-set membership changed — invalidate rosters (#653).
             self.bumpRoster();
+        }
+
+        fn isVisual(comptime T: type) bool {
+            if (T == void) return false;
+            inline for (visual_types) |v| {
+                if (v[0] == T) return true;
+            }
+            return false;
+        }
+
+        /// Register a visual component added through the generic path with
+        /// the renderer — the same `trackEntity` call `addSprite` /
+        /// `addShape` / `addText` / `addIcon` make. No-op for non-visual
+        /// types. `trackEntity` is keyed by entity, so a repeat is harmless.
+        fn trackVisual(self: *Game, entity: Entity, comptime T: type) void {
+            if (T == void) return;
+            inline for (visual_types) |v| {
+                if (v[0] == T) {
+                    self.renderer.trackEntity(entity, v[1]);
+                    return;
+                }
+            }
         }
 
         /// Fire onReady for a component type on a given entity.
