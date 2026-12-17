@@ -106,8 +106,8 @@ pub fn sourceRectFor(comptime SourceRect: type, result: atlas_mod.FindSpriteResu
 /// takes. Both directions are real: a renderer may key on an ENUM
 /// (labelle-gfx's `TextureId`) or a plain INTEGER (the tilemap
 /// renderers in `test/tilemap_test.zig` use `unloadTexture(id: u32)`),
-/// and a caller may hold either the engine's public `u32` or an
-/// already-typed handle.
+/// and a caller may hold the engine's public `TextureId`, a raw `u32`
+/// (still accepted), or another core instance's `TextureId`.
 ///
 /// The earlier version assumed the target was always an enum and did
 /// `@enumFromInt` unconditionally, which fails to compile against an
@@ -138,6 +138,8 @@ pub fn normalizeHandle(comptime Target: type, tex_id: anytype) Target {
 
 /// True for labelle-core's `TextureId`, from any instance of core: a
 /// `u32`-backed enum named `TextureId` whose zero tag is `invalid`.
+/// This is a best-effort structural and name check (two core instances
+/// share no type to compare against), not a proof of origin.
 /// `BackendTextureId` (zero tag `none`) is a different id space and is
 /// never one of these.
 pub fn isTextureIdType(comptime T: type) bool {
@@ -174,10 +176,13 @@ pub fn handleConversionAllowed(comptime Target: type, comptime Src: type) bool {
 }
 
 fn checkHandleConversion(comptime Target: type, comptime Src: type) void {
-    if (!handleConversionAllowed(Target, Src)) {
-        @compileError("normalizeHandle: cannot use a " ++ @typeName(Src) ++ " as a " ++ @typeName(Target) ++
-            " (a BackendTextureId is a backend-native id, not a TextureId; see labelle-gfx#326)");
+    if (handleConversionAllowed(Target, Src)) return;
+    const prefix = "normalizeHandle: cannot use a " ++ @typeName(Src) ++ " as a " ++ @typeName(Target);
+    if (isBackendTextureIdType(Src) or isBackendTextureIdType(Target)) {
+        @compileError(prefix ++ " (a BackendTextureId is a backend-native id, not a TextureId; see labelle-gfx#326)");
     }
+    @compileError(prefix ++ " (texture handles must be integers or labelle-core's TextureId; " ++
+        "a renderer's Sprite.texture must be core.TextureId)");
 }
 
 /// Pack an engine `FontId` — the generational `{ index: u16, generation: u16 }`
@@ -249,14 +254,14 @@ pub const DirectTexture = struct {
     bytes: []const u8,
 };
 
-/// `World.direct_textures` — public `u32` handle → retained upload. Lives
+/// `World.direct_textures` — public `TextureId` handle → retained upload. Lives
 /// on the World, not the Game: see the field's doc comment for why.
 pub const DirectTextureStore = std.AutoHashMapUnmanaged(atlas_mod.TextureId, DirectTexture);
 
 /// Ask `renderer` for the pixel dims of the texture behind `tex_id`, or
 /// null when it cannot say (no `getTextureInfo` seam, or an id it does
-/// not know). `tex_id` may be the engine's public `u32` or an
-/// already-typed handle: it is normalised to the seam's OWN parameter
+/// not know). `tex_id` may be the engine's public `TextureId` or a raw
+/// `u32`: it is normalised to the seam's OWN parameter
 /// type, the same way `nativeTextureId` / `unloadTexture` do, because
 /// the real `GfxRenderer` declares no `TextureId` of its own.
 ///
@@ -970,11 +975,9 @@ pub fn Mixin(comptime Game: type) type {
         pub fn nativeTextureId(self: *Game, tex_id: anytype) ?core.BackendTextureId {
             if (!@hasDecl(Renderer, "nativeTextureId")) return null;
             // Normalize to the renderer's handle type. The engine's PUBLIC
-            // texture handle is a bare `u32` — `loadTextureFromMemory` and
-            // `AssetTexture` both hand one out — while the renderer's seam
-            // takes its own `TextureId`. Forwarding unchanged compiled only
-            // when a caller happened to pass an already-typed handle, which
-            // no engine-facing caller has.
+            // texture handle is a `TextureId` (`loadTextureFromMemory`
+            // returns one), and a raw `u32` (e.g. an `AssetTexture` handle)
+            // is still accepted; the seam takes its own parameter type.
             // Derive the handle type from the SEAM's own signature rather
             // than a `Renderer.TextureId` decl. The real `GfxRenderer`
             // wrapper does not declare one — only the test mock did, which
@@ -993,8 +996,8 @@ pub fn Mixin(comptime Game: type) type {
         /// because Zig has no per-field privacy. That is the same shape of
         /// problem #814 solved for the backend-id conversion, one method over.
         ///
-        /// Accepts the engine's PUBLIC bare `u32` handle (what
-        /// `loadTextureFromMemory` returns) as well as an already-typed one.
+        /// Accepts the engine's PUBLIC `TextureId` (what
+        /// `loadTextureFromMemory` returns) as well as a raw `u32`.
         ///
         /// A renderer that exposes no `unloadTexture` degrades to a silent
         /// no-op rather than failing to compile, matching `nativeTextureId`.
