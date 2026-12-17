@@ -79,12 +79,12 @@
         // renderer arrives via RenderImpl), so the effective gfx floor is
         // enforced at the consuming game's build; this pin only feeds the
         // tilemap sub-package test.
-        // Pinned to labelle-gfx#391 (labelle-gfx#328 phase 4: `drawMesh` /
+        // labelle-gfx v4.0.0 (labelle-gfx#328 phase 4: `drawMesh` /
         // `drawScreenTexture` take a `TextureId`, `createTextureFromPixels`
-        // returns one). TEMPORARY: repin to the v4.0.0 tag once it is cut.
+        // returns one).
         .labelle_gfx = .{
-            .url = "https://github.com/labelle-toolkit/labelle-gfx/archive/2b85c648b07ccb55d6db9d1b513c39a22f2139cd.tar.gz",
-            .hash = "labelle_gfx-3.2.1-nMpCPHlDDwBlT-8La5o4iCxKO9FhiK7SzAoxbA0LjGAh",
+            .url = "https://github.com/labelle-toolkit/labelle-gfx/archive/refs/tags/v4.0.0.tar.gz",
+            .hash = "labelle_gfx-4.0.0-nMpCPHlDDwBBKonqQ4Vra9ZtqkbUnRtDwwxLyaJ49J8p",
             .lazy = true,
         },
     },
