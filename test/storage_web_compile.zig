@@ -22,3 +22,12 @@ export fn storage_release() void {
     if (operation) |*op| op.deinit();
     operation = null;
 }
+
+// The provider path (#977): bindings injected by generated code, with a
+// renderer that declares no PersistentStorage.
+const Provided = storage.DefaultWith(.{ .web_bindings = bindings, .backend = struct {} });
+var provided: ?Provided = null;
+export fn storage_provided_init() void {
+    provided = Provided.init(std.heap.page_allocator, .{ .app_id = "compile-check" }) catch return;
+    operation = provided.?.store().begin(std.heap.page_allocator, .{ .list = {} }) catch return;
+}

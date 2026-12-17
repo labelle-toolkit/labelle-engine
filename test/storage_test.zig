@@ -649,3 +649,39 @@ test "concurrent intermediate directory creation does not use stat-based helpers
 test "a file appearing in place of the staging directory is refused" {
     try directoryCreationRace(false, true);
 }
+
+// ── Web provider injection (#977) ──────────────────────────────────
+
+const ProviderBindings = struct {};
+const LegacyBackend = struct {
+    pub const PersistentStorage = struct {};
+};
+
+test "web bindings come from the selected provider first, then the legacy backend" {
+    try std.testing.expectEqual(@as(?type, ProviderBindings), comptime s.webBindings(.{ .web_bindings = ProviderBindings }));
+    // The provider wins over a renderer that still ships bindings.
+    try std.testing.expectEqual(@as(?type, ProviderBindings), comptime s.webBindings(.{ .web_bindings = ProviderBindings, .backend = LegacyBackend }));
+    // Legacy: an older backend's PersistentStorage keeps working.
+    try std.testing.expectEqual(@as(?type, LegacyBackend.PersistentStorage), comptime s.webBindings(.{ .backend = LegacyBackend }));
+    // A renderer with no PersistentStorage and no provider: none.
+    try std.testing.expectEqual(@as(?type, null), comptime s.webBindings(.{}));
+    try std.testing.expectEqual(@as(?type, null), comptime s.webBindings(.{ .backend = struct {} }));
+}
+
+test "DefaultWith keeps native files, explicit overrides and app_id checks off the web" {
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    var buffer: [4096]u8 = undefined;
+    const length = try tmp.dir.realPath(std.testing.io, &buffer);
+    const Default = s.DefaultWith(.{ .web_bindings = ProviderBindings });
+    var selected = try Default.init(a, .{ .app_id = "test-game", .native_directory = buffer[0..length] });
+    defer selected.deinit();
+    _ = try finish(selected.store(), .{ .write = .{ .name = "slot.json", .bytes = "native" } });
+    const read = try finish(selected.store(), .{ .read = .{ .name = "slot.json", .max_bytes = 10 } });
+    defer read.deinit(a);
+    try std.testing.expectEqualStrings("native", read.read);
+    var injected = try Default.init(a, .{ .app_id = "test-game", .store = selected.store() });
+    defer injected.deinit();
+    try std.testing.expectEqual(selected.store().context, injected.store().context);
+    try std.testing.expectError(error.InvalidName, Default.init(a, .{ .app_id = "../escape" }));
+}

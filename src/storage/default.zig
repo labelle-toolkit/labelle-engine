@@ -5,14 +5,42 @@ const builtin = @import("builtin");
 const storage = @import("../storage.zig");
 const io_helper = @import("../io_helper.zig");
 
+/// Where `DefaultWith` finds browser persistence on emscripten.
+pub const Config = struct {
+    /// The project-selected Web provider's IndexedDB bindings (the ABI in
+    /// docs/persistent-blobs.md; labelle-web's `storage` module). Generated
+    /// code passes it here, so browser saves never depend on the renderer.
+    web_bindings: ?type = null,
+    /// Legacy lookup, used only when `web_bindings` is null: a renderer
+    /// backend that declares `PersistentStorage`. Kept while released
+    /// backends still ship bindings (labelle-bgfx before #304); retired in
+    /// the next engine major.
+    backend: type = struct {},
+};
+
+/// The browser bindings `config` selects, or null: `web_bindings` first,
+/// then the legacy `backend.PersistentStorage`.
+pub fn webBindings(comptime config: Config) ?type {
+    if (config.web_bindings) |Bindings| return Bindings;
+    if (@hasDecl(config.backend, "PersistentStorage")) return config.backend.PersistentStorage;
+    return null;
+}
+
+/// The legacy entry point: browser persistence from `Backend`, if it has any.
+/// New code uses `DefaultWith(.{ .web_bindings = ... })`.
 pub fn Default(comptime Backend: type) type {
+    return DefaultWith(.{ .backend = Backend });
+}
+
+pub fn DefaultWith(comptime config: Config) type {
     const web = builtin.target.os.tag == .emscripten;
-    const HasWeb = @hasDecl(Backend, "PersistentStorage");
+    const Bindings = webBindings(config);
+    const HasWeb = Bindings != null;
     return struct {
         allocator: std.mem.Allocator,
         directory: ?[]u8 = null,
         files: storage.Files = undefined,
-        browser: if (web and HasWeb) storage.Web(Backend.PersistentStorage) else void = if (web and HasWeb) undefined else {},
+        browser: if (web and HasWeb) storage.Web(Bindings.?) else void = if (web and HasWeb) undefined else {},
         injected: ?storage.Store = null,
         const Self = @This();
 
