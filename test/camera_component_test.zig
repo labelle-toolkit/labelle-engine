@@ -1021,6 +1021,32 @@ test "camera reseed: slot-0 viewport is released only when the seed set it (#965
     try testing.expect(cam0.screen_viewport == null);
 }
 
+test "camera patch: a null viewport on an ignored duplicate main keeps the game's slot-0 viewport (#969)" {
+    var game = CameraTestGame.init(testing.allocator);
+    defer game.deinit();
+    const cam0 = &game.getCameraManager().cameras[0];
+
+    // The winning main authors no viewport; the game owns slot 0's (a
+    // split pane).
+    const winner = game.createEntity();
+    game.setPosition(winner, .{ .x = 0, .y = 0 });
+    game.addComponent(winner, engine.Camera{});
+    const dup = game.createEntity();
+    game.setPosition(dup, .{ .x = 0, .y = 0 });
+    game.addComponent(dup, engine.Camera{});
+    cam0.screen_viewport = .{ .x = 0, .y = 0, .width = 400, .height = 600 };
+    game.seedCameraFromComponent();
+
+    // A null patch on the ignored duplicate leaves the game's viewport.
+    try game.applyCameraComponentJson(dup, "{\"viewport\": null}");
+    try testing.expect(cam0.screen_viewport != null);
+    try testing.expectEqual(@as(i32, 400), cam0.screen_viewport.?.width);
+
+    // The same patch on the winner clears it.
+    try game.applyCameraComponentJson(winner, "{\"viewport\": null}");
+    try testing.expect(cam0.screen_viewport == null);
+}
+
 test "camera zero-noop: no Camera entities leaves the slot-0 default camera untouched" {
     var game = CameraTestGame.init(testing.allocator);
     defer game.deinit();
