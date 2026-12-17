@@ -51,6 +51,9 @@ pub const requestedScene = runtime_env.requestedScene;
 /// it directly — inline tests in `src/*.zig` are NOT collected by this
 /// suite, so a test beside the implementation would never run.
 pub const normalizeTextureHandle = @import("game/atlas_mixin.zig").normalizeHandle;
+/// The comptime rule `normalizeTextureHandle` enforces: which source
+/// handle types it accepts for a target (labelle-gfx#326).
+pub const textureHandleConversionAllowed = @import("game/atlas_mixin.zig").handleConversionAllowed;
 
 /// The font twin of `normalizeTextureHandle` (engine#848): converts the
 /// engine's generational `FontId` to whatever type a renderer's `Text.font`

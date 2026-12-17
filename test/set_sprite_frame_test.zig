@@ -61,12 +61,14 @@ fn FrameRenderer(comptime Entity: type) type {
             display_height: f32 = 0,
         };
 
-        pub const TextureId = enum(u32) { none = 0, _ };
+        // The real renderer (labelle-gfx) keys sprites on core's
+        // `TextureId`; `normalizeHandle` refuses any other enum (#326).
+        pub const TextureId = core.TextureId;
 
         pub const Sprite = struct {
             sprite_name: []const u8 = "",
             source_rect: ?SourceRect = null,
-            texture: TextureId = .none,
+            texture: TextureId = .invalid,
             visible: bool = true,
             z_index: i16 = 0,
             layer: enum { default } = .default,

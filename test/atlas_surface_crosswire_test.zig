@@ -52,7 +52,7 @@ fn MockRenderer(comptime Entity: type) type {
                 display_width: f32 = 0,
                 display_height: f32 = 0,
             } = .{},
-            texture: enum(u32) { invalid = 0, _ } = .invalid,
+            texture: core.TextureId = .invalid,
             visible: bool = true,
             z_index: i16 = 0,
             layer: enum { default } = .default,

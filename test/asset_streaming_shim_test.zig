@@ -1014,3 +1014,44 @@ test "normalizeHandle: enum caller -> INT target" {
     const out = engine.normalizeTextureHandle(u32, in);
     try testing.expectEqual(@as(u32, 77), out);
 }
+
+// labelle-gfx#326: the enum -> enum branch exists only for a `TextureId`
+// from ANOTHER instance of labelle-core (a generated build that does not
+// unify core). A `BackendTextureId` is a different id space; passing one
+// where a `TextureId` is expected must not compile, on any call site.
+// Zig has no in-test compile-error check, so the rule itself is tested
+// through the predicate `normalizeTextureHandle` enforces at comptime.
+
+const OtherCore = struct {
+    pub const TextureId = enum(u32) { invalid = 0, _ };
+    pub const BackendTextureId = enum(u32) { none = 0, _ };
+};
+
+test "normalizeHandle: TextureId from another core instance converts (#326)" {
+    const in: OtherCore.TextureId = @fromBackingInt(1234);
+    const out = engine.normalizeTextureHandle(core.TextureId, in);
+    try testing.expectEqual(core.TextureId, @TypeOf(out));
+    try testing.expectEqual(@as(u32, 1234), out.toInt());
+    try testing.expect(engine.textureHandleConversionAllowed(core.TextureId, OtherCore.TextureId));
+    try testing.expect(engine.textureHandleConversionAllowed(OtherCore.TextureId, core.TextureId));
+}
+
+test "normalizeHandle: BackendTextureId is refused as a TextureId (#326)" {
+    // Both directions, both core instances, and into an integer seam.
+    try testing.expect(!engine.textureHandleConversionAllowed(core.TextureId, core.BackendTextureId));
+    try testing.expect(!engine.textureHandleConversionAllowed(core.BackendTextureId, core.TextureId));
+    try testing.expect(!engine.textureHandleConversionAllowed(core.TextureId, OtherCore.BackendTextureId));
+    try testing.expect(!engine.textureHandleConversionAllowed(OtherCore.TextureId, core.BackendTextureId));
+    try testing.expect(!engine.textureHandleConversionAllowed(u32, core.BackendTextureId));
+    // An unrelated enum is not a TextureId either.
+    const Other = enum(u32) { a = 0, _ };
+    try testing.expect(!engine.textureHandleConversionAllowed(core.TextureId, Other));
+}
+
+test "normalizeHandle: the legitimate conversions stay allowed (#326)" {
+    try testing.expect(engine.textureHandleConversionAllowed(core.TextureId, core.TextureId));
+    try testing.expect(engine.textureHandleConversionAllowed(core.BackendTextureId, core.BackendTextureId));
+    try testing.expect(engine.textureHandleConversionAllowed(core.TextureId, u32));
+    try testing.expect(engine.textureHandleConversionAllowed(u32, core.TextureId));
+    try testing.expect(engine.textureHandleConversionAllowed(core.TextureId, comptime_int));
+}

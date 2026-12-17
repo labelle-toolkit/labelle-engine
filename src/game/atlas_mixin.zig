@@ -114,14 +114,17 @@ pub fn sourceRectFor(comptime SourceRect: type, result: atlas_mod.FindSpriteResu
 /// integer-handle renderer — `@enumFromInt` requires an enum result.
 pub fn normalizeHandle(comptime Target: type, tex_id: anytype) Target {
     const Src = @TypeOf(tex_id);
+    comptime checkHandleConversion(Target, Src);
     const src_is_int = switch (@typeInfo(Src)) {
         .int, .comptime_int => true,
         else => false,
     };
     return switch (@typeInfo(Target)) {
-        // Two DIFFERENT enum types carry the same id when a renderer's
-        // `TextureId` comes from another instance of labelle-core than the
-        // engine's (a generated build that does not unify core).
+        // Two DIFFERENT `TextureId` types carry the same id when a
+        // renderer's `TextureId` comes from another instance of
+        // labelle-core than the engine's (a generated build that does not
+        // unify core). `checkHandleConversion` has already refused every
+        // other enum pair, `BackendTextureId` above all.
         .@"enum" => if (src_is_int)
             @fromBackingInt(@intCast(tex_id))
         else if (Src == Target)
@@ -131,6 +134,50 @@ pub fn normalizeHandle(comptime Target: type, tex_id: anytype) Target {
         .int => if (src_is_int) @intCast(tex_id) else @backingInt(tex_id),
         else => tex_id,
     };
+}
+
+/// True for labelle-core's `TextureId`, from any instance of core: a
+/// `u32`-backed enum named `TextureId` whose zero tag is `invalid`.
+/// `BackendTextureId` (zero tag `none`) is a different id space and is
+/// never one of these.
+pub fn isTextureIdType(comptime T: type) bool {
+    const info = @typeInfo(T);
+    if (info != .@"enum") return false;
+    if (info.@"enum".tag_type != u32) return false;
+    const name = @typeName(T);
+    if (!std.mem.endsWith(u8, name, "TextureId")) return false;
+    if (std.mem.endsWith(u8, name, "BackendTextureId")) return false;
+    if (!@hasField(T, "invalid")) return false;
+    return @backingInt(@field(T, "invalid")) == 0;
+}
+
+/// True when `T` is a backend-native id (labelle-core's
+/// `BackendTextureId`, from any instance of core).
+pub fn isBackendTextureIdType(comptime T: type) bool {
+    if (@typeInfo(T) != .@"enum") return false;
+    return std.mem.endsWith(u8, @typeName(T), "BackendTextureId");
+}
+
+/// Whether `normalizeHandle(Target, x)` accepts an `x` of type `Src`.
+/// Integers convert either way (the engine still has `u32` callers and
+/// `u32` renderers). Between two enums only the same type or two
+/// `TextureId`s from different core instances are allowed: a
+/// `BackendTextureId` passed where a `TextureId` is expected is exactly
+/// the mix-up labelle-gfx#326 is about, so it must not compile.
+pub fn handleConversionAllowed(comptime Target: type, comptime Src: type) bool {
+    if (Src == Target) return true;
+    if (isBackendTextureIdType(Src) or isBackendTextureIdType(Target)) return false;
+    const src_enum = @typeInfo(Src) == .@"enum";
+    const target_enum = @typeInfo(Target) == .@"enum";
+    if (src_enum and target_enum) return isTextureIdType(Src) and isTextureIdType(Target);
+    return true;
+}
+
+fn checkHandleConversion(comptime Target: type, comptime Src: type) void {
+    if (!handleConversionAllowed(Target, Src)) {
+        @compileError("normalizeHandle: cannot use a " ++ @typeName(Src) ++ " as a " ++ @typeName(Target) ++
+            " (a BackendTextureId is a backend-native id, not a TextureId; see labelle-gfx#326)");
+    }
 }
 
 /// Pack an engine `FontId` — the generational `{ index: u16, generation: u16 }`
