@@ -139,13 +139,6 @@ pub fn Mixin(comptime Game: type) type {
             // what bounds the deferral to a single frame.
             self.flushRetiredShaderMaterials();
 
-            // Gamepad hotplug + ControllerManager drain (core#18 / #611).
-            // Runs in the ALWAYS-RUN section, BEFORE the pause gate below,
-            // so a controller reconnect that should lift an opt-in
-            // auto-pause is still seen while the game is paused. Folds away
-            // entirely when no gamepad/controller event is wanted.
-            InputEventsMixin.scanGamepadEvents(self);
-
             // Reconcile gizmos for runtime-created entities
             if (self.gizmo_reconcile_fn) |reconcile_fn| {
                 reconcile_fn(self);

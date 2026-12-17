@@ -74,7 +74,6 @@ const allowed_files = [_][]const u8{
     "assets/catalog/tests_surface_loss.zig",
     "assets/worker.zig",
     "atlas.zig",
-    "controller_manager.zig",
     "game.zig",
     "game/atlas_mixin.zig",
     "game/game_init.zig",

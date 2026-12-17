@@ -11,8 +11,6 @@ pub const MousePosition = input_types.MousePosition;
 pub const Touch = input_types.Touch;
 pub const TouchPhase = input_types.TouchPhase;
 pub const MAX_TOUCHES = input_types.MAX_TOUCHES;
-pub const GamepadButton = input_types.GamepadButton;
-pub const GamepadAxis = input_types.GamepadAxis;
 
 // Gesture recognition
 pub const gestures_mod = @import("gestures.zig");

@@ -104,8 +104,12 @@ const EventRecorder = struct {
 };
 
 const EmptyComponents = struct {
-    pub fn has(comptime _: []const u8) bool { return false; }
-    pub fn names() []const []const u8 { return &.{}; }
+    pub fn has(comptime _: []const u8) bool {
+        return false;
+    }
+    pub fn names() []const []const u8 {
+        return &.{};
+    }
 };
 
 // `GameWith`-style game that wires `EngineEvents` into the
@@ -151,8 +155,26 @@ test "engine.Events declares the expected variant set" {
     _ = engine.Events.key_released;
     _ = engine.Events.mouse_button_pressed;
     _ = engine.Events.mouse_button_released;
-    _ = engine.Events.gamepad_connected;
-    _ = engine.Events.gamepad_disconnected;
+}
+
+test "engine v7 has no gamepad events, controller manager or gamepad types (#958)" {
+    // Gamepads are the labelle-gamepad plugin's (labelle-gamepad#1). A
+    // re-added name fails here.
+    inline for (.{
+        "gamepad_connected",          "gamepad_disconnected", "controller_available",
+        "controller_removed",         "player_joined",        "player_controller_lost",
+        "player_controller_restored",
+    }) |name| try std.testing.expect(!@hasDecl(engine.Events, name));
+    inline for (.{
+        "GamepadButton",           "GamepadAxis",            "ControllerManager",      "DefaultControllerManager",
+        "ControllerManagerConfig", "ControllerInfo",         "ControllerManagerEvent", "NO_PLAYER",
+        "NO_CONTROLLER",           "controller_manager_mod",
+    }) |name| try std.testing.expect(!@hasDecl(engine, name));
+    inline for (.{
+        "isGamepadAvailable",  "isGamepadButtonDown",          "isGamepadButtonPressed", "getGamepadAxisValue",
+        "controllerManager",   "assignController",             "unassignPlayer",         "playerForController",
+        "controllerForPlayer", "setAutoPauseOnControllerLost",
+    }) |name| try std.testing.expect(!@hasDecl(engine.Game, name));
 }
 
 // ── Buffered-emit tests ────────────────────────────────────────────────
