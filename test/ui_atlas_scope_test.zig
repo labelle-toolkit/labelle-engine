@@ -10,6 +10,7 @@ const std = @import("std");
 const testing = std.testing;
 
 const engine = @import("engine");
+const Game = engine.Game;
 const TextureManager = engine.TextureManager;
 const SpriteCache = engine.SpriteCache;
 
@@ -105,4 +106,81 @@ test "marking an atlas re-resolves the per-entity sprite cache" {
         return;
     }
     return error.NoShadowingOrderFound;
+}
+
+// ── The other world lookups (#976) ──────────────────────────────────
+
+fn emptyLoader(_: *Game) anyerror!void {}
+
+/// Atlas `bundle` providing `sprites`, with its `AssetCatalog` resource
+/// forced ready so the scene gate proceeds without decoding.
+fn installAtlas(game: *Game, bundle: []const u8, sprites: []const []const u8) !void {
+    const atlas = try game.atlas_manager.addAtlas(bundle);
+    for (sprites) |s| try atlas.addSprite(s, .{ .x = 0, .y = 0, .width = 1, .height = 1 });
+    try game.assets.register(bundle, .image, "png", "stub-bytes");
+    const e = game.assets.entries.getPtr(bundle).?;
+    e.state = .ready;
+    e.refcount = 0;
+}
+
+test "asset inference picks the world atlas for a name a UI atlas shares, also once the index is built (#976)" {
+    const source =
+        \\{ "root": { "components": { "Sprite": { "sprite_name": "panel" } } } }
+    ;
+    var shadowed = false;
+    for (0..16) |i| {
+        var game = Game.init(testing.allocator);
+        defer game.deinit();
+        var wbuf: [16]u8 = undefined;
+        var tbuf: [16]u8 = undefined;
+        const world = try std.fmt.bufPrint(&wbuf, "world_{d}", .{i});
+        const theme = try themeName(&tbuf, i);
+        try installAtlas(&game, world, &.{"panel"});
+        try installAtlas(&game, theme, &.{"panel"});
+        game.registerSceneSimple("before", emptyLoader);
+        game.registerSceneSimple("after", emptyLoader);
+        try game.setSceneSource("before", source);
+        try game.setSceneSource("after", source);
+
+        // Unmarked, the first atlas in hash order wins: record that it can
+        // be the theme, so the marked case below is a real check.
+        try game.setScene("before");
+        if (std.mem.eql(u8, game.scenes.get("before").?.assets[0], theme)) shadowed = true;
+        try testing.expect(game.reverse_index != null);
+
+        // Marking drops the built index; the next inference leaves the
+        // theme out and acquires only the world bundle.
+        try game.markUiAtlas(theme);
+        try game.setScene("after");
+        const assets = game.scenes.get("after").?.assets;
+        try testing.expectEqual(@as(usize, 1), assets.len);
+        try testing.expectEqualStrings(world, assets[0]);
+    }
+    try testing.expect(shadowed);
+}
+
+test "animation validation doesn't accept a frame only a UI atlas has (#976)" {
+    var game = Game.init(testing.allocator);
+    defer game.deinit();
+    try installAtlas(&game, "world", &.{"hero/idle"});
+    try installAtlas(&game, "theme", &.{"spark"});
+    const in_world: engine.SpriteAnimation = .{ .frames = &.{"hero/idle"}, .fps = 10 };
+    const in_theme: engine.SpriteAnimation = .{ .frames = &.{"spark"}, .fps = 10 };
+
+    // Imperative loading (no scene manifest): every atlas is looked at.
+    try game.validateSpriteAnimation(&in_theme);
+    try game.markUiAtlas("theme");
+    try testing.expectError(error.MissingAnimationFrame, game.validateSpriteAnimation(&in_theme));
+    try game.validateSpriteAnimation(&in_world);
+
+    // Through a scene manifest that lists the UI atlas too.
+    const manifest: []const []const u8 = &.{ "world", "theme" };
+    game.registerSceneWithAssets("level", emptyLoader, manifest);
+    try game.setScene("level");
+    try testing.expectError(error.MissingAnimationFrame, game.validateSpriteAnimation(&in_theme));
+    try game.validateSpriteAnimation(&in_world);
+
+    // Unmarked, the frame counts again.
+    game.unmarkUiAtlas("theme");
+    try game.validateSpriteAnimation(&in_theme);
 }

@@ -64,6 +64,11 @@ fn collectAllRegisteredAssetNames(allocator: std.mem.Allocator, catalog: anytype
 /// not be the thing that turns a shipping game into a crash. Built once and
 /// reused; steady-state cost is zero for games that declare every manifest.
 ///
+/// Atlases marked as UI atlases (`markUiAtlas`, #962) are left out, as
+/// `findSprite` leaves them out: inference must not acquire a theme bundle for
+/// a world sprite that `findSprite` would then not draw from (#976).
+/// `Game.markUiAtlas` drops a built index, so a later mark is honoured.
+///
 /// Standalone images (`Image` component, #568) are a documented gap here:
 /// they are not currently enumerable from a single runtime registry the way
 /// atlas sprites are. A scene relying on a standalone image with no explicit
@@ -79,6 +84,7 @@ fn ensureReverseIndex(game: anytype) ?*asset_manifest_mod.ReverseIndex {
 
     var it = game.atlas_manager.atlases.iterator();
     while (it.next()) |entry| {
+        if (game.atlas_manager.isUiAtlas(entry.key_ptr.*)) continue;
         scratch.clearRetainingCapacity();
         var sit = entry.value_ptr.sprites.keyIterator();
         while (sit.next()) |k| {

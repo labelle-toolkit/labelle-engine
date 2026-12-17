@@ -986,9 +986,27 @@ pub fn Mixin(comptime Game: type) type {
 
         /// Register an atlas as a UI atlas (a UI-kit theme): world sprites
         /// never resolve to its frames, UI frames resolve to it first
-        /// (engine#962). See `TextureManager.markUiAtlas`.
+        /// (engine#962). See `TextureManager.markUiAtlas`. A new mark drops
+        /// the asset-inference index, which leaves UI atlases out (#976), so
+        /// the next inference rebuilds it; a scene already inferred keeps
+        /// its manifest.
         pub fn markUiAtlas(self: *Game, name: []const u8) !void {
+            if (self.atlas_manager.isUiAtlas(name)) return;
             try self.atlas_manager.markUiAtlas(name);
+            dropReverseIndex(self);
+        }
+
+        /// Undo `markUiAtlas`: the atlas takes part in world lookups and
+        /// asset inference again.
+        pub fn unmarkUiAtlas(self: *Game, name: []const u8) void {
+            if (!self.atlas_manager.isUiAtlas(name)) return;
+            self.atlas_manager.unmarkUiAtlas(name);
+            dropReverseIndex(self);
+        }
+
+        fn dropReverseIndex(self: *Game) void {
+            if (self.reverse_index) |*ri| ri.deinit();
+            self.reverse_index = null;
         }
 
         /// Look up a sprite for an entity using the per-entity cache.
