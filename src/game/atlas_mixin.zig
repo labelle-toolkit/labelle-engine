@@ -168,9 +168,11 @@ pub fn isBackendTextureIdType(comptime T: type) bool {
 }
 
 /// Whether `normalizeHandle(Target, x)` accepts an `x` of type `Src`.
-/// Integers convert either way (the engine still has `u32` callers and
-/// `u32` renderers). Between two enums only the same type or two
-/// `TextureId`s from different core instances are allowed: a
+/// Integers convert either way to and from `TextureId` and plain integer
+/// handles (the engine still has `u32` callers and `u32` renderers), but
+/// never to or from a `BackendTextureId`: that one only ever passes
+/// through unchanged (same type). Between two enums only the same type or
+/// two `TextureId`s from different core instances are allowed: a
 /// `BackendTextureId` passed where a `TextureId` is expected is exactly
 /// the mix-up labelle-gfx#326 is about, so it must not compile.
 pub fn handleConversionAllowed(comptime Target: type, comptime Src: type) bool {
@@ -186,6 +188,11 @@ fn checkHandleConversion(comptime Target: type, comptime Src: type) void {
     if (handleConversionAllowed(Target, Src)) return;
     const prefix = "normalizeHandle: cannot use a " ++ @typeName(Src) ++ " as a " ++ @typeName(Target);
     if (isBackendTextureIdType(Src) or isBackendTextureIdType(Target)) {
+        const other = if (isBackendTextureIdType(Src)) Target else Src;
+        if (@typeInfo(other) == .int or @typeInfo(other) == .comptime_int) {
+            @compileError(prefix ++ " (a BackendTextureId never converts to or from an integer; it is a " ++
+                "backend-native id that only passes through unchanged; see labelle-gfx#326)");
+        }
         @compileError(prefix ++ " (a BackendTextureId is a backend-native id, not a TextureId; see labelle-gfx#326)");
     }
     @compileError(prefix ++ " (texture handles must be integers or labelle-core's TextureId; " ++
