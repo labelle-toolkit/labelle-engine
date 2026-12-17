@@ -1043,6 +1043,8 @@ test "normalizeHandle: BackendTextureId is refused as a TextureId (#326)" {
     try testing.expect(!engine.textureHandleConversionAllowed(core.TextureId, OtherCore.BackendTextureId));
     try testing.expect(!engine.textureHandleConversionAllowed(OtherCore.TextureId, core.BackendTextureId));
     try testing.expect(!engine.textureHandleConversionAllowed(u32, core.BackendTextureId));
+    try testing.expect(!engine.textureHandleConversionAllowed(core.BackendTextureId, u32));
+    try testing.expect(!engine.textureHandleConversionAllowed(core.BackendTextureId, comptime_int));
     // An unrelated enum is not a TextureId either.
     const Other = enum(u32) { a = 0, _ };
     try testing.expect(!engine.textureHandleConversionAllowed(core.TextureId, Other));

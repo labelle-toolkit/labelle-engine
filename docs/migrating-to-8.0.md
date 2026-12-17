@@ -1,7 +1,38 @@
 # Migrating to labelle-engine 8.0
 
-Engine 8.0 removes the runtime hot-reload `Game` APIs (labelle-engine#951).
-They have no replacement: no project in the labelle-toolkit organization
+Engine 8.0 has two breaking changes:
+
+1. Texture handles are typed: the engine's public texture handle is
+   labelle-core's `TextureId` instead of a raw `u32` (labelle-gfx#328,
+   phase 4, labelle-engine#983). Pair it with labelle-gfx 4.0 and
+   labelle-core 4.0.
+2. The runtime hot-reload `Game` APIs are removed (labelle-engine#951).
+
+## Typed texture handles
+
+| API | 7.x | 8.0 |
+|-----|-----|-----|
+| `RuntimeAtlas.texture_id`, `FindSpriteResult.texture_id` | `u32`, unbound = `0` | `TextureId`, unbound = `.invalid` (same backing value) |
+| `TextureManager` loaders, `markPendingLoaded` | `u32` | `TextureId` |
+| `Game.loadTextureFromMemory` | returns `u32` | returns `TextureId` |
+| `Game.drawMesh(texture_id, ...)` | `u32` | `TextureId` |
+| UI sink `drawTexturedQuad`, `BakedUiFont.texture_id`, `ResolvedUiFrame.texture_id`, `UiRenderOptions.atlas_texture` | `u32` | `TextureId` |
+
+- `game.unloadTexture` and `game.nativeTextureId` still accept a `u32` or a
+  `TextureId`.
+- The asset-catalog handle `AssetTexture` is still a `u32`. To pass one where
+  a `TextureId` is now required (for example `drawMesh`), retag it yourself:
+  `@fromBackingInt(handle)`. Core deliberately has no `TextureId.from(u32)`.
+- A renderer whose `Sprite.texture` is an ad-hoc `enum(u32)` no longer
+  compiles; it must use `core.TextureId` (labelle-gfx already does). A
+  renderer seam that still takes `u32` keeps working.
+- A `BackendTextureId` never converts to a `TextureId` or to an integer:
+  passing one where a `TextureId` or `u32` is expected is a compile error
+  (labelle-gfx#326).
+
+## Removed hot-reload APIs
+
+These have no replacement: no project in the labelle-toolkit organization
 called them. A game that does not call any of them needs no change.
 
 ## Removed APIs
