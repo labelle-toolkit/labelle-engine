@@ -1712,6 +1712,7 @@ pub fn GameConfigWithYAxis(
         pub const bridgeAllReadyImageAssets = SceneMixin.bridgeAllReadyImageAssets;
         pub const bridgeManifest = SceneMixin.bridgeManifest;
         pub const releaseAsset = SceneMixin.releaseAsset;
+        pub const sceneManifest = SceneMixin.sceneManifest;
 
         /// Register a runtime JSONC scene by name.
         /// The scene file is loaded from disk when setScene() is called.

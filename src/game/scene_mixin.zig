@@ -176,8 +176,16 @@ fn inferredInUse(game: anytype, names: []const []const u8) bool {
 ///     rather than failing the load.
 fn resolveSceneAssets(game: anytype, name: []const u8) []const []const u8 {
     const entry = game.scenes.getPtr(name) orelse return &.{};
-    // Explicit or already-inferred manifest — never re-derive.
-    if (entry.assets.len > 0) return entry.assets;
+    if (entry.assets.len > 0) {
+        // An explicit manifest is never re-derived.
+        if (!isInferred(game, entry.assets)) return entry.assets;
+        // An inferred one is kept only while the atlases it was inferred
+        // from are unchanged: `ensureReverseIndex` forgets it otherwise
+        // (unless it is held, see `forgetStaleInferences`), and it infers
+        // again below.
+        _ = ensureReverseIndex(game);
+        if (entry.assets.len > 0) return entry.assets;
+    }
     const source = entry.source orelse return &.{};
 
     const index = ensureReverseIndex(game) orelse return &.{};
@@ -618,6 +626,13 @@ pub fn Mixin(comptime Game: type) type {
         /// binding whose texture just died (engine#821). The ONE way to
         /// release an image asset from `Game` code — see `releaseAssetImpl`
         /// for why every release site must use it.
+        /// The manifest `name` loads with: its declared one, or the one
+        /// inferred from its sprite refs against the atlases loaded now
+        /// (inferring it if needed). Empty for an unknown scene.
+        pub fn sceneManifest(self: *Game, name: []const u8) []const []const u8 {
+            return resolveSceneAssets(self, name);
+        }
+
         pub fn releaseAsset(self: *Game, name: []const u8) void {
             releaseAssetImpl(self, name);
         }

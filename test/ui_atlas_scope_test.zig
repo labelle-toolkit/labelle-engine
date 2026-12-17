@@ -219,3 +219,50 @@ test "inference sees atlases loaded and unloaded after its index was built (#976
     // The stale manifest was freed: one parked manifest per inferred scene.
     try testing.expectEqual(@as(usize, 2), game.inferred_manifests.items.len);
 }
+
+/// `level` inferred against atlas `old`, then left for `menu`; the coin then
+/// moves to atlas `new`.
+fn inferThenMoveCoin(game: *Game) !void {
+    try installAtlas(game, "old", &.{"coin"});
+    game.registerSceneSimple("level", emptyLoader);
+    game.registerSceneSimple("menu", emptyLoader);
+    try game.setSceneSource("level",
+        \\{ "root": { "components": { "Sprite": { "sprite_name": "coin" } } } }
+    );
+    try game.setScene("level");
+    try testing.expectEqualStrings("old", game.scenes.get("level").?.assets[0]);
+    try game.setScene("menu");
+    game.atlas_manager.unloadAtlas("old");
+    try installAtlas(game, "new", &.{"coin"});
+}
+
+test "revisiting an inferred scene after an atlas change infers it again (#976)" {
+    var game = Game.init(testing.allocator);
+    defer game.deinit();
+    try inferThenMoveCoin(&game);
+    // No other scene infers in between: the revisit itself sees the change.
+    try game.setScene("level");
+    const level = game.scenes.get("level").?.assets;
+    try testing.expectEqual(@as(usize, 1), level.len);
+    try testing.expectEqualStrings("new", level[0]);
+}
+
+test "loading a save onto a scene whose inference went stale infers it again (#976)" {
+    var game = Game.init(testing.allocator);
+    defer game.deinit();
+    try inferThenMoveCoin(&game);
+    // Another scene infers first, which forgets `level`'s stale manifest.
+    game.registerSceneSimple("shop", emptyLoader);
+    try game.setSceneSource("shop",
+        \\{ "root": { "components": { "Sprite": { "sprite_name": "coin" } } } }
+    );
+    try game.setScene("shop");
+    try testing.expectEqual(@as(usize, 0), game.scenes.get("level").?.assets.len);
+
+    // The load path arms its gate from the saved scene without `setScene`.
+    game.armPostLoadRenderGate("level");
+    defer game.releaseLoadAcquired();
+    const pinned = game.post_load_acquired_assets orelse return error.TestExpectedPin;
+    try testing.expectEqual(@as(usize, 1), pinned.len);
+    try testing.expectEqualStrings("new", pinned[0]);
+}

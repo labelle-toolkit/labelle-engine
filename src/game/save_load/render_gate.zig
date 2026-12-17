@@ -77,13 +77,16 @@ pub fn Mixin(comptime Game: type) type {
             // frames without dangling on the parsed-JSON string.
             // Resolve the manifest slice: prefer the saved scene, then the
             // active scene as a fallback (legacy saves, or a saved scene
-            // name that no longer resolves to a registered scene).
+            // name that no longer resolves to a registered scene). Through
+            // `sceneManifest`, as `setScene` does: an inferred manifest the
+            // atlases outdated, or one never inferred, is inferred now
+            // rather than read as empty (#976).
             const assets: []const []const u8 = blk: {
                 if (saved_scene) |sn| {
-                    if (self.scenes.get(sn)) |e| break :blk e.assets;
+                    if (self.scenes.contains(sn)) break :blk self.sceneManifest(sn);
                 }
                 if (self.current_scene_name) |cn| {
-                    if (self.scenes.get(cn)) |e| break :blk e.assets;
+                    if (self.scenes.contains(cn)) break :blk self.sceneManifest(cn);
                 }
                 return;
             };
