@@ -118,7 +118,7 @@ pub fn Mixin(comptime Game: type) type {
                     dst: UiRect,
                     tint: UiRgba8,
                 ) void {
-                    const Param = @typeInfo(@TypeOf(Renderer.drawScreenTexture)).@"fn".param_types[1].?;
+                    const Param = atlas_mixin.TextureSeamParam(Renderer.drawScreenTexture);
                     sink.renderer.drawScreenTexture(
                         atlas_mixin.normalizeHandle(Param, texture_id),
                         src.x,

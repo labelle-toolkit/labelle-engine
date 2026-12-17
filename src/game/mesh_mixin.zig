@@ -50,8 +50,9 @@ pub fn Mixin(comptime Game: type) type {
             const Renderer = @TypeOf(self.renderer.*);
             if (@hasDecl(Renderer, "drawMesh")) {
                 // The renderer's own handle type, from its signature: gfx takes
-                // a `TextureId`, a test renderer may take a plain integer.
-                const Param = @typeInfo(@TypeOf(Renderer.drawMesh)).@"fn".param_types[1].?;
+                // a `TextureId`, a test renderer may take a plain integer, and
+                // an `anytype` parameter gets the `TextureId` itself.
+                const Param = atlas_mixin.TextureSeamParam(Renderer.drawMesh);
                 self.renderer.drawMesh(atlas_mixin.normalizeHandle(Param, texture_id), positions, uvs, colors, indices, blend);
             }
         }

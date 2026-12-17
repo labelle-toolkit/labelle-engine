@@ -54,6 +54,9 @@ pub const normalizeTextureHandle = @import("game/atlas_mixin.zig").normalizeHand
 /// The comptime rule `normalizeTextureHandle` enforces: which source
 /// handle types it accepts for a target (labelle-gfx#326).
 pub const textureHandleConversionAllowed = @import("game/atlas_mixin.zig").handleConversionAllowed;
+/// The texture-handle type a renderer seam takes (`TextureId` for an
+/// `anytype` parameter).
+pub const TextureSeamParam = @import("game/atlas_mixin.zig").TextureSeamParam;
 
 /// The font twin of `normalizeTextureHandle` (engine#848): converts the
 /// engine's generational `FontId` to whatever type a renderer's `Text.font`

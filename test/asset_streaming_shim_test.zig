@@ -575,21 +575,21 @@ test "shim: double register through the shim is tolerated" {
 
 // ── Standalone in-memory texture upload (render-mesh seam, gfx#290) ──
 //
-// `Game.loadTextureFromMemory(file_type, data) → u32` is the plugin
-// entry point (labelle-spine uploads an atlas PNG and hands the numeric
-// id to `game.drawMesh`). Unlike the atlas shim it does NOT go through
-// the catalog — it forwards straight to `renderer.loadTextureFromMemory`
-// and normalises the returned `TextureId` enum to a plain `u32`.
+// `Game.loadTextureFromMemory(file_type, data) → core.TextureId` is the
+// plugin entry point (labelle-spine uploads an atlas PNG and hands the id
+// to `game.drawMesh`, which takes the same `TextureId`). Unlike the atlas
+// shim it does NOT go through the catalog — it forwards straight to
+// `renderer.loadTextureFromMemory`.
 
-test "texture: loadTextureFromMemory forwards to renderer and returns u32 id" {
+test "texture: loadTextureFromMemory forwards to renderer and returns a TextureId" {
     var game = TestGame.init(testing.allocator);
     defer game.deinit();
 
     const png_bytes: []const u8 = "fake-atlas-png";
     const id = try game.loadTextureFromMemory(file_type, png_bytes);
 
-    // The mock renderer hands back `TextureId(77)`; the wrapper must
-    // normalise the enum to the raw u32 `drawMesh` expects.
+    // The mock renderer hands back `TextureId(77)`; the wrapper returns
+    // it as the engine's `TextureId`, the type `drawMesh` takes.
     try testing.expectEqual(
         MockRenderer(MockEcs.Entity).mock_tex_id,
         id.toInt(),
@@ -1054,4 +1054,21 @@ test "normalizeHandle: the legitimate conversions stay allowed (#326)" {
     try testing.expect(engine.textureHandleConversionAllowed(core.TextureId, u32));
     try testing.expect(engine.textureHandleConversionAllowed(u32, core.TextureId));
     try testing.expect(engine.textureHandleConversionAllowed(core.TextureId, comptime_int));
+}
+
+test "TextureSeamParam: a concrete seam keeps its type, an anytype seam gets TextureId" {
+    const R = struct {
+        fn concreteInt(_: *@This(), id: u32) void {
+            _ = id;
+        }
+        fn concreteTyped(_: *@This(), id: core.TextureId) void {
+            _ = id;
+        }
+        fn generic(_: *@This(), id: anytype) void {
+            _ = id;
+        }
+    };
+    try testing.expectEqual(u32, engine.TextureSeamParam(R.concreteInt));
+    try testing.expectEqual(core.TextureId, engine.TextureSeamParam(R.concreteTyped));
+    try testing.expectEqual(core.TextureId, engine.TextureSeamParam(R.generic));
 }

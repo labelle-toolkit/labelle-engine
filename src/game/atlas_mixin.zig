@@ -136,6 +136,13 @@ pub fn normalizeHandle(comptime Target: type, tex_id: anytype) Target {
     };
 }
 
+/// The type a renderer seam takes for its texture handle (parameter 1 of
+/// `func`). A seam that declares it `anytype` has no concrete type; it gets
+/// the engine's `TextureId`, so it keeps compiling.
+pub fn TextureSeamParam(comptime func: anytype) type {
+    return @typeInfo(@TypeOf(func)).@"fn".param_types[1] orelse atlas_mod.TextureId;
+}
+
 /// True for labelle-core's `TextureId`, from any instance of core: a
 /// `u32`-backed enum named `TextureId` whose zero tag is `invalid`.
 /// This is a best-effort structural and name check (two core instances
